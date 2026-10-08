@@ -1,2 +1,4 @@
-node_modules
+node_modules/
+supabase/
 .env
+database.types.ts
