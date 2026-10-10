@@ -1,49 +1,45 @@
-const puppeteer = require("puppeteer");
+﻿const puppeteer = require("puppeteer");
 const fs = require("fs");
 const path = require("path");
 
 function escapeHtml(str = "") {
-    return String(str)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#039;");
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
 }
 
 function loadLogoDataUri() {
-    const candidates = [
-        path.resolve(process.cwd(), "src", "assets", "logo_sixsevenacademy.png"),
-        path.resolve(process.cwd(), "assets", "logo_sixsevenacademy.png"),
-        path.resolve(process.cwd(), "src", "assets", "sixsevenacademy.png"),
-        path.resolve(process.cwd(), "assets", "sixsevenacademy.png"),
-    ];
+  const candidates = [
+    path.resolve(process.cwd(), "src", "assets", "logo_sixsevenacademy.png"),
+    path.resolve(process.cwd(), "assets", "logo_sixsevenacademy.png"),
+    path.resolve(process.cwd(), "src", "assets", "sixsevenacademy.png"),
+    path.resolve(process.cwd(), "assets", "sixsevenacademy.png"),
+  ];
 
-    const logoPath = candidates.find((p) => fs.existsSync(p));
-    if (!logoPath) return null;
+  const logoPath = candidates.find((p) => fs.existsSync(p));
+  if (!logoPath) return null;
 
-    const file = fs.readFileSync(logoPath);
-    const base64 = file.toString("base64");
+  const file = fs.readFileSync(logoPath);
+  const base64 = file.toString("base64");
 
-    return `data:image/png;base64,${base64}`;
+  return `data:image/png;base64,${base64}`;
 }
 
-function plantillaCertificadoHTML({
-  estudiante,
-  curso,
-  fecha_emision
-}){
+function plantillaCertificadoHTML({ estudiante, curso, fecha_emision }) {
   const logoDataUri = loadLogoDataUri();
 
-    const logoHtml = logoDataUri
-        ? `<img class="logo" src="${logoDataUri}" alt="SixSeven Academy" />`
-        : `<div class="logo-fallback">SIXSEVEN ACADEMY</div>`;
+  const logoHtml = logoDataUri
+    ? `<img class="logo" src="${logoDataUri}" alt="SixSeven Academy" />`
+    : `<div class="logo-fallback">SIXSEVEN ACADEMY</div>`;
 
-    const nombreEstudiante = escapeHtml(estudiante?.nombre);
-    const nombreCurso = escapeHtml(curso?.nombre);
-    const fecha = escapeHtml(fecha_emision);
-    
-    return `
+  const nombreEstudiante = escapeHtml(estudiante?.nombre);
+  const nombreCurso = escapeHtml(curso?.nombre);
+  const fecha = escapeHtml(fecha_emision);
+
+  return `
     <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -74,7 +70,7 @@ function plantillaCertificadoHTML({
       overflow: hidden;
     }
 
-    /* ── Sidebar stripes ── */
+    
     .sidebar {
       width: 28px;
       flex-shrink: 0;
@@ -85,7 +81,7 @@ function plantillaCertificadoHTML({
     .stripe-dark   { background: #1a7a8a; flex: 4; }
     .stripe-yellow { background: #f5c518; flex: 1.2; }
 
-    /* ── Main content ── */
+    
     .content {
       flex: 1;
       display: flex;
@@ -93,7 +89,7 @@ function plantillaCertificadoHTML({
       padding: 32px 44px 36px 36px;
     }
 
-    /* ── Header / logo ── */
+    
     .header {
       display: flex;
       align-items: center;
@@ -114,7 +110,7 @@ function plantillaCertificadoHTML({
       letter-spacing: -0.5px;
     }
 
-    /* ── Title ── */
+    
     .cert-title {
       font-family: 'Cormorant Garamond', serif;
       font-size: 32px;
@@ -128,7 +124,7 @@ function plantillaCertificadoHTML({
       border-bottom: 1px solid #d0dde0;
     }
 
-    /* ── Body copy ── */
+    
     .awarded-label {
       font-size: 13px;
       font-weight: 400;
@@ -157,7 +153,7 @@ function plantillaCertificadoHTML({
       margin-bottom: 36px;
     }
 
-    /* ── Signature ── */
+    
     .signature-block {
       margin-top: auto;
       display: flex;
@@ -187,7 +183,7 @@ function plantillaCertificadoHTML({
       text-transform: uppercase;
     }
 
-    /* ── Decorative corner ── */
+    
     .corner-accent {
       position: absolute;
       bottom: 0;
@@ -249,50 +245,47 @@ function plantillaCertificadoHTML({
   </div>
 </body>
 </html>
-`
+`;
 }
 
 async function generarCertificadoPDFBuffer({
-    estudiante,
-    curso,
-    fecha_emision
+  estudiante,
+  curso,
+  fecha_emision,
 }) {
+  const browser = await puppeteer.launch({
+    headless: "new",
+    args: ["--no-sandbox", "--disable-setuid-sandbox"],
+  });
 
-    const browser = await puppeteer.launch({
-        headless: "new",
-        args: ["--no-sandbox", "--disable-setuid-sandbox"],
+  try {
+    const page = await browser.newPage();
+
+    const html = plantillaCertificadoHTML({
+      estudiante,
+      curso,
+      fecha_emision,
     });
 
-    try {
+    await page.setContent(html, {
+      waitUntil: "networkidle0",
+    });
 
-        const page = await browser.newPage();
+    const pdfBuffer = await page.pdf({
+      format: "A4",
+      printBackground: true,
+      margin: {
+        top: "10mm",
+        right: "10mm",
+        bottom: "10mm",
+        left: "10mm",
+      },
+    });
 
-        const html = plantillaCertificadoHTML({
-            estudiante,
-            curso,
-            fecha_emision
-        });
-
-        await page.setContent(html, {
-            waitUntil: "networkidle0",
-        });
-
-        const pdfBuffer = await page.pdf({
-            format: "A4",
-            printBackground: true,
-            margin: {
-                top: "10mm",
-                right: "10mm",
-                bottom: "10mm",
-                left: "10mm",
-            },
-        });
-
-        return pdfBuffer;
-
-    } finally {
-        await browser.close();
-    }
+    return pdfBuffer;
+  } finally {
+    await browser.close();
+  }
 }
 
 module.exports = { generarCertificadoPDFBuffer };

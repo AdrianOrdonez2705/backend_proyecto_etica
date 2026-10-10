@@ -3,51 +3,51 @@ const fs = require("fs");
 const path = require("path");
 
 function escapeHtml(str = "") {
-    return String(str)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#039;");
-    }
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
 
-    function loadLogoDataUri() {
-    const candidates = [
-        path.resolve(process.cwd(), "src", "assets", "logo_sixsevenacademy.png"),
-        path.resolve(process.cwd(), "assets", "logo_sixsevenacademy.png"),
-        path.resolve(process.cwd(), "src", "assets", "sixsevenacademy.png"),
-        path.resolve(process.cwd(), "assets", "sixsevenacademy.png"),
-    ];
+function loadLogoDataUri() {
+  const candidates = [
+    path.resolve(process.cwd(), "src", "assets", "logo_sixsevenacademy.png"),
+    path.resolve(process.cwd(), "assets", "logo_sixsevenacademy.png"),
+    path.resolve(process.cwd(), "src", "assets", "sixsevenacademy.png"),
+    path.resolve(process.cwd(), "assets", "sixsevenacademy.png"),
+  ];
 
-    const logoPath = candidates.find((p) => fs.existsSync(p));
-    if (!logoPath) return null;
+  const logoPath = candidates.find((p) => fs.existsSync(p));
+  if (!logoPath) return null;
 
-    const file = fs.readFileSync(logoPath);
-    const base64 = file.toString("base64");
-    return `data:image/png;base64,${base64}`;
-    }
+  const file = fs.readFileSync(logoPath);
+  const base64 = file.toString("base64");
+  return `data:image/png;base64,${base64}`;
+}
 
-    function plantillaFacturaHTML({ factura, pago, datosFactura, items }) {
-    const rows = (items || [])
-        .map(
-        (it) => `
+function plantillaFacturaHTML({ factura, pago, datosFactura, items }) {
+  const rows = (items || [])
+    .map(
+      (it) => `
             <tr>
             <td>${escapeHtml(it.codigo || it.id_materia)}</td>
             <td>${escapeHtml(it.nombre)}</td>
             <td style="text-align:right">${Number(it.monto || 0).toFixed(2)}</td>
             </tr>
-        `
-        )
-        .join("");
+        `,
+    )
+    .join("");
 
-    const total = Number(factura.total || 0).toFixed(2);
+  const total = Number(factura.total || 0).toFixed(2);
 
-    const logoDataUri = loadLogoDataUri();
-    const logoHtml = logoDataUri
-        ? `<img class="logo" src="${logoDataUri}" alt="SixSeven Academy" />`
-        : `<div class="logo-fallback">SIXSEVEN ACADEMY</div>`;
+  const logoDataUri = loadLogoDataUri();
+  const logoHtml = logoDataUri
+    ? `<img class="logo" src="${logoDataUri}" alt="SixSeven Academy" />`
+    : `<div class="logo-fallback">SIXSEVEN ACADEMY</div>`;
 
-    return `
+  return `
     <!doctype html>
     <html>
         <head>
@@ -118,29 +118,29 @@ function escapeHtml(str = "") {
         </body>
     </html>
     `;
-    }
+}
 
 async function generarFacturaPDFBuffer({ factura, pago, datosFactura, items }) {
-    const browser = await puppeteer.launch({
-        headless: "new",
-        args: ["--no-sandbox", "--disable-setuid-sandbox"],
+  const browser = await puppeteer.launch({
+    headless: "new",
+    args: ["--no-sandbox", "--disable-setuid-sandbox"],
+  });
+
+  try {
+    const page = await browser.newPage();
+    const html = plantillaFacturaHTML({ factura, pago, datosFactura, items });
+    await page.setContent(html, { waitUntil: "networkidle0" });
+
+    const pdfBuffer = await page.pdf({
+      format: "A4",
+      printBackground: true,
+      margin: { top: "12mm", right: "12mm", bottom: "12mm", left: "12mm" },
     });
 
-    try {
-        const page = await browser.newPage();
-        const html = plantillaFacturaHTML({ factura, pago, datosFactura, items });
-        await page.setContent(html, { waitUntil: "networkidle0" });
-
-        const pdfBuffer = await page.pdf({
-        format: "A4",
-        printBackground: true,
-        margin: { top: "12mm", right: "12mm", bottom: "12mm", left: "12mm" },
-        });
-
-        return pdfBuffer;
-    } finally {
-        await browser.close();
-    }
+    return pdfBuffer;
+  } finally {
+    await browser.close();
+  }
 }
 
 module.exports = { generarFacturaPDFBuffer };

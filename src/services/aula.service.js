@@ -5,7 +5,7 @@ class AulaService {
   async listarAulas() {
     const { data, error } = await supabase
       .from("aula")
-      .select("id_aula, nombre") // agrega más campos si quieres
+      .select("id_aula, nombre")
       .order("nombre", { ascending: true });
 
     if (error) throw new Error("Error al obtener las aulas: " + error.message);

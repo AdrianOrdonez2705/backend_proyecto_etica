@@ -20,7 +20,6 @@ router.use((req, res, next) => {
   next();
 });
 
-// Crear docente
 router.post(
   "/",
   verificarAutenticacion,
@@ -28,7 +27,6 @@ router.post(
   docenteController.registrarDocente,
 );
 
-// Registrar notas de estudiantes por materia
 router.post(
   "/registrar-notas",
   verificarAutenticacion,
@@ -36,7 +34,6 @@ router.post(
   docenteController.registrarNotas,
 );
 
-// Editar notas de estudiantes por materia
 router.put(
   "/editar-notas",
   verificarAutenticacion,
@@ -44,7 +41,6 @@ router.put(
   docenteController.editarNotas,
 );
 
-// Verificar CI
 router.get(
   "/verificar-ci/:ci",
   verificarAutenticacion,
@@ -52,7 +48,6 @@ router.get(
   docenteController.verificarCI,
 );
 
-// Obtener estudiantes y sus notas por materia
 router.get(
   "/:id_materia/notas",
   verificarAutenticacion,
@@ -60,7 +55,6 @@ router.get(
   docenteController.obtenerNotasEstudiantes,
 );
 
-// Obtener las materias de un docente
 router.get(
   "/:ci/materias",
   verificarAutenticacion,
@@ -68,7 +62,6 @@ router.get(
   docenteController.obtenerMateriasDocente,
 );
 
-// Modificar docente
 router.put(
   "/:ci",
   verificarAutenticacion,
@@ -76,7 +69,6 @@ router.put(
   docenteController.editarDocente,
 );
 
-// Eliminar docente
 router.delete(
   "/:ci",
   verificarAutenticacion,
@@ -84,7 +76,6 @@ router.delete(
   docenteController.eliminarDocente,
 );
 
-// Obtener docente por CI
 router.get(
   "/:ci",
   verificarAutenticacion,
@@ -92,7 +83,6 @@ router.get(
   docenteController.obtenerDocente,
 );
 
-// Listar docentes
 router.get(
   "/",
   verificarAutenticacion,

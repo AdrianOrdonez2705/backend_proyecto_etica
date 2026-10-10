@@ -2,10 +2,8 @@ const supabase = require("../config/supabase");
 const EncryptUtils = require("../utils/encrypt");
 
 class DocenteService {
-  // Registrar un nuevo docente
   async registrarDocente(datosDocente) {
     try {
-      // Primero verificar que el CI no exista
       const { data: usuarioExiste, error: errorBusqueda } = await supabase
         .from("usuario")
         .select("ci")
@@ -16,7 +14,6 @@ class DocenteService {
         throw new Error("Ya existe un usuario con ese carnet de identidad");
       }
 
-      // Verificar que el correo no exista
       const { data: correoExiste, error: errorCorreo } = await supabase
         .from("usuario")
         .select("correo")
@@ -27,7 +24,6 @@ class DocenteService {
         throw new Error("Ya existe un usuario con ese correo electrónico");
       }
 
-      // Obtener el ID del rol "docente"
       const { data: rolDocente, error: errorRol } = await supabase
         .from("rol")
         .select("id_rol")
@@ -38,12 +34,10 @@ class DocenteService {
         throw new Error("No se encontró el rol de docente en el sistema");
       }
 
-      // Hashear la contraseña antes de guardarla
       const contraseniaHasheada = await EncryptUtils.hashPassword(
         datosDocente.contrasenia,
       );
 
-      // Preparar datos para insertar
       const nuevoUsuario = {
         ci: datosDocente.ci,
         nombre: datosDocente.nombre,
@@ -54,11 +48,10 @@ class DocenteService {
         direccion: datosDocente.direccion,
         experiencia: datosDocente.experiencia,
         rol_id_rol: rolDocente.id_rol,
-        carrera_usuario: null, // Docentes no están asociados a una carrera
+        carrera_usuario: null,
         estado: true,
       };
 
-      // Insertar el nuevo usuario
       const { data, error } = await supabase
         .from("usuario")
         .insert([nuevoUsuario])
@@ -84,7 +77,6 @@ class DocenteService {
     }
   }
 
-  // Verificar si un CI existe
   async verificarCIExiste(ci) {
     try {
       const { data, error } = await supabase
@@ -99,7 +91,6 @@ class DocenteService {
     }
   }
 
-  // Obtener lista de docentes activos
   async obtenerDocentes() {
     try {
       const { data, error } = await supabase
@@ -132,10 +123,8 @@ class DocenteService {
     }
   }
 
-  // Editar docente (solo campos permitidos: teléfono, dirección, contraseña)
   async editarDocente(ci, datosActualizar) {
     try {
-      // Verificar que el docente existe y está activo
       const { data: docente, error: errorDocente } = await supabase
         .from("usuario")
         .select("ci, rol!inner(rol)")
@@ -148,7 +137,6 @@ class DocenteService {
         throw new Error("No se encontró el docente o está inactivo");
       }
 
-      // Preparar datos para actualizar (solo campos permitidos)
       const datosPermitidos = {};
       if (datosActualizar.telefono !== undefined) {
         datosPermitidos.telefono = datosActualizar.telefono;
@@ -157,19 +145,16 @@ class DocenteService {
         datosPermitidos.direccion = datosActualizar.direccion;
       }
       if (datosActualizar.contrasenia !== undefined) {
-        // Hashear la nueva contraseña antes de guardarla
         const contraseniaHasheada = await EncryptUtils.hashPassword(
           datosActualizar.contrasenia,
         );
         datosPermitidos.contrasenia = contraseniaHasheada;
       }
 
-      // Verificar que al menos un campo se va a actualizar
       if (Object.keys(datosPermitidos).length === 0) {
         throw new Error("No se proporcionaron campos válidos para actualizar");
       }
 
-      // Actualizar el docente
       const { data, error } = await supabase
         .from("usuario")
         .update(datosPermitidos)
@@ -196,10 +181,8 @@ class DocenteService {
     }
   }
 
-  // Eliminar docente (eliminación lógica)
   async eliminarDocente(ci) {
     try {
-      // Verificar que el docente existe y está activo
       const { data: docente, error: errorDocente } = await supabase
         .from("usuario")
         .select("ci, nombre, rol!inner(rol)")
@@ -212,7 +195,6 @@ class DocenteService {
         throw new Error("No se encontró el docente o ya está inactivo");
       }
 
-      // Cambiar estado a false (eliminación lógica)
       const { data, error } = await supabase
         .from("usuario")
         .update({ estado: false })
@@ -238,7 +220,6 @@ class DocenteService {
     }
   }
 
-  // Obtener un docente específico por CI
   async obtenerDocentePorCI(ci) {
     try {
       const { data, error } = await supabase
@@ -272,7 +253,6 @@ class DocenteService {
     }
   }
 
-  // Obtener las materias asignadas a un docente específico con conteo de inscritos
   async obtenerMateriasPorDocente(ci) {
     try {
       const { data, error } = await supabase
@@ -324,7 +304,6 @@ class DocenteService {
     }
   }
 
-  // Obtener todos los estudiantes y sus calificaciones de una materia
   async obtenerEstudiantesYNotas(id_materia) {
     try {
       const { data, error } = await supabase
@@ -374,7 +353,6 @@ class DocenteService {
     }
   }
 
-  // Registrar las notas de estudiantes de una materia
   async agregarNotasEstudiantes(id_materia, notasArray) {
     try {
       const cisEstudiantes = [

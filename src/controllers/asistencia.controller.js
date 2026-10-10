@@ -1,10 +1,7 @@
 const asistenciaService = require("../services/asistencia.service");
 
-
-// DOCENTE
 async function registrarAsistenciaClase(req, res, next) {
   try {
-
     const { materiaId } = req.params;
     const { fecha, asistencias } = req.body;
 
@@ -12,7 +9,7 @@ async function registrarAsistenciaClase(req, res, next) {
       return res.status(400).json({
         success: false,
         message: "Faltan campos requeridos",
-        data: ["La fecha es obligatoria"]
+        data: ["La fecha es obligatoria"],
       });
     }
 
@@ -20,31 +17,28 @@ async function registrarAsistenciaClase(req, res, next) {
       return res.status(400).json({
         success: false,
         message: "Faltan campos requeridos",
-        data: ["Debe enviar la lista de asistencias"]
+        data: ["Debe enviar la lista de asistencias"],
       });
     }
 
     const result = await asistenciaService.registrarAsistenciaClase(
       materiaId,
       fecha,
-      asistencias
+      asistencias,
     );
 
     res.status(201).json({
       success: true,
       message: "Registro creado exitosamente",
-      data: result
+      data: result,
     });
-
   } catch (error) {
     next(error);
   }
 }
 
-
 async function obtenerHistorialMateria(req, res, next) {
-   try {
-
+  try {
     const { materiaId } = req.params;
 
     const result = await asistenciaService.obtenerHistorialMateria(materiaId);
@@ -52,25 +46,21 @@ async function obtenerHistorialMateria(req, res, next) {
     res.status(200).json({
       success: true,
       message: "Datos obtenidos correctamente",
-      data: result
+      data: result,
     });
-
   } catch (error) {
     next(error);
   }
 }
 
-
-// ESTUDIANTE
 async function misAsistenciasPorMateria(req, res, next) {
   try {
-
     const { materiaId } = req.params;
     const estudianteId = req.usuario.ci;
 
     const result = await asistenciaService.misAsistenciasPorMateria(
       estudianteId,
-      materiaId
+      materiaId,
     );
 
     res.status(200).json({
@@ -78,12 +68,10 @@ async function misAsistenciasPorMateria(req, res, next) {
       message: "Datos obtenidos correctamente",
       data: result,
     });
-
   } catch (error) {
     next(error);
   }
 }
-
 
 module.exports = {
   registrarAsistenciaClase,

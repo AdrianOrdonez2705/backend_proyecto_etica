@@ -7,19 +7,19 @@ const { verificarAutenticacion } = require("../middlewares/auth.middleware");
 router.post(
   "/materia/:materiaId",
   verificarAutenticacion,
-  asistenciaController.registrarAsistenciaClase
+  asistenciaController.registrarAsistenciaClase,
 );
 
 router.get(
   "/materia/:materiaId",
   verificarAutenticacion,
-  asistenciaController.obtenerHistorialMateria
+  asistenciaController.obtenerHistorialMateria,
 );
 
 router.get(
   "/mis-asistencias/:materiaId",
   verificarAutenticacion,
-  asistenciaController.misAsistenciasPorMateria
+  asistenciaController.misAsistenciasPorMateria,
 );
 
 module.exports = router;

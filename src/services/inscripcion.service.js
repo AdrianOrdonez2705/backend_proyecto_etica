@@ -202,8 +202,6 @@ async function yaInscritoEnMateria(ci_estudiante, id_materia) {
   return !!data;
 }
 
-// Bloquea reinscripción si el estudiante retiró esa misma materia
-// y las fechas del curso retirado se solapan con las de la materia actual
 async function retiroEnMismoCiclo(ci_estudiante, materia) {
   const { data: ins, error: insErr } = await supabase
     .from("inscripcion")
