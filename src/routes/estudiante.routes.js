@@ -3,7 +3,7 @@ const estudianteController = require("../controllers/estudiante.controller");
 
 const {
   verificarAutenticacion,
-  verificarPermiso,
+  verificarPermisoCodigo,
   verificarAccesoPropioOAdmin,
 } = require("../middlewares/auth.middleware");
 
@@ -18,40 +18,42 @@ router.get(
 router.post(
   "/inscribirse",
   verificarAutenticacion,
+  verificarPermisoCodigo("carrera.asignar_propia"),
   estudianteController.inscribirseCarrera,
 );
 
 router.post(
   "/",
   verificarAutenticacion,
-  verificarPermiso("registro de usuarios"),
+  verificarPermisoCodigo("usuarios.crear"),
   estudianteController.registrarEstudiante,
 );
 
 router.put(
   "/:ci/asignar-carrera",
   verificarAutenticacion,
+  verificarPermisoCodigo("carrera.asignar_propia"),
   estudianteController.asignarCarrera,
 );
 
 router.put(
   "/:ci",
   verificarAutenticacion,
-  verificarPermiso("registro de usuarios"),
+  verificarPermisoCodigo("usuarios.editar"),
   estudianteController.actualizarEstudiante,
 );
 
 router.delete(
   "/:ci",
   verificarAutenticacion,
-  verificarPermiso("registro de usuarios"),
+  verificarPermisoCodigo("usuarios.eliminar"),
   estudianteController.eliminarEstudiante,
 );
 
 router.get(
   "/",
   verificarAutenticacion,
-  verificarPermiso("registro de usuarios"),
+  verificarPermisoCodigo("usuarios.listar"),
   estudianteController.listarEstudiantes,
 );
 
@@ -64,13 +66,14 @@ router.get(
 router.get(
   "/:ci",
   verificarAutenticacion,
-  verificarAccesoPropioOAdmin(),
+  verificarAccesoPropioOAdmin("usuarios.ver"),
   estudianteController.obtenerEstudiantePorCI,
 );
 
 router.get(
   "/mis-notas/:materiaId",
   verificarAutenticacion,
+  verificarPermisoCodigo("notas.ver_propias"),
   estudianteController.obtenerNotasMateria,
 );
 

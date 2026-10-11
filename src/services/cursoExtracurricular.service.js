@@ -9,6 +9,7 @@ function httpError(status, message, data = null) {
 
 const SELECT_CURSO_EXTRA = `
 id_materia,
+codigo,
 usuario_ci,
 nombre,
 tipo,
@@ -105,6 +106,21 @@ async function existeDuplicadoNombreExtra(nombre) {
   return !!data;
 }
 
+async function existeDuplicadoCodigoExtra(codigo, exceptoId = null) {
+  let q = supabase
+    .from("materia")
+    .select("id_materia")
+    .eq("codigo", String(codigo).trim())
+    .eq("estado", true);
+
+  if (exceptoId !== null) q = q.neq("id_materia", Number(exceptoId));
+
+  const { data, error } = await q.maybeSingle();
+
+  if (error) throw error;
+  return !!data;
+}
+
 async function crear(payload) {
   validarPayloadCrear(payload);
   await validarFKs(payload);
@@ -123,7 +139,25 @@ async function crear(payload) {
     throw httpError(409, "El registro ya existe en el sistema");
   }
 
+  let codigo = null;
+  if (
+    payload.id_materia !== undefined &&
+    payload.id_materia !== null &&
+    String(payload.id_materia).trim() !== ""
+  ) {
+    if (!/^[A-Z]{2,6}-\d{1,6}$/i.test(String(payload.id_materia).trim())) {
+      throw httpError(422, "Error de validación en los datos enviados", {
+        errores: ["codigo debe tener formato tipo SIS-111"],
+      });
+    }
+    if (await existeDuplicadoCodigoExtra(payload.id_materia)) {
+      throw httpError(409, "El registro ya existe en el sistema");
+    }
+    codigo = String(payload.id_materia).trim();
+  }
+
   const insertData = {
+    codigo,
     usuario_ci: String(payload.usuario_ci),
     carrera_codigo: null,
     nombre: payload.nombre,
@@ -205,6 +239,23 @@ async function actualizar(id, payload) {
 
   for (const k of permitidos) {
     if (payload[k] !== undefined) updates[k] = payload[k];
+  }
+
+  if (
+    payload.id_materia !== undefined &&
+    payload.id_materia !== null &&
+    String(payload.id_materia).trim() !== "" &&
+    String(payload.id_materia).trim() !== String(id)
+  ) {
+    if (!/^[A-Z]{2,6}-\d{1,6}$/i.test(String(payload.id_materia).trim())) {
+      throw httpError(422, "Error de validación en los datos enviados", {
+        errores: ["codigo debe tener formato tipo SIS-111"],
+      });
+    }
+    if (await existeDuplicadoCodigoExtra(payload.id_materia, id)) {
+      throw httpError(409, "El registro ya existe en el sistema");
+    }
+    updates.codigo = String(payload.id_materia).trim();
   }
 
   if (Object.keys(updates).length === 0) {

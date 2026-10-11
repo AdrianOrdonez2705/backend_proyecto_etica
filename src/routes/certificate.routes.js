@@ -2,7 +2,7 @@ const { Router } = require("express");
 const controller = require("../controllers/certificate.controller");
 const {
   verificarAutenticacion,
-  verificarRol,
+  verificarPermisoCodigo,
 } = require("../middlewares/auth.middleware");
 
 const router = Router();
@@ -10,7 +10,7 @@ const router = Router();
 router.post(
   "/enviar-lote",
   verificarAutenticacion,
-  verificarRol([2]),
+  verificarPermisoCodigo("certificados.enviar_lote"),
   controller.generarCertificados,
 );
 

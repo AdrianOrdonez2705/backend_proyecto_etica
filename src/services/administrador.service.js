@@ -1,27 +1,62 @@
 const supabase = require("../config/supabase");
 
-const Administrador = require("../models/Administrador");
-
 const EncryptUtils = require("../utils/encrypt");
+const LoginId = require("../utils/loginId");
+const PasswordUtils = require("../utils/password");
+
+async function existeLoginId(loginId) {
+  const { data, error } = await supabase
+    .from("usuario")
+    .select("ci")
+    .eq("login_id", loginId)
+    .maybeSingle();
+
+  if (error) throw error;
+  return !!data;
+}
 
 class AdministradorService {
   async registrarAdministrador(datosAdministrador) {
     try {
-      const nuevoAdmin = new Administrador(datosAdministrador);
+      const {
+        ci,
+        nombre,
+        apellido_paterno,
+        apellido_materno,
+        correo,
+        telefono,
+        fecha_nac,
+        direccion,
+      } = datosAdministrador;
 
-      const validacion = nuevoAdmin.validar();
-      if (!validacion.valido) {
+      const faltantes = [];
+      if (!ci) faltantes.push("ci");
+      if (!nombre) faltantes.push("nombre");
+      if (!apellido_paterno) faltantes.push("apellido_paterno");
+      if (!apellido_materno) faltantes.push("apellido_materno");
+      if (!correo) faltantes.push("correo");
+
+      if (faltantes.length > 0) {
         return {
           exito: false,
-          errores: validacion.errores,
+          errores: ["Faltan campos requeridos: " + faltantes.join(", ")],
           mensaje: "Error de validación",
         };
       }
 
-      const { data: existeCi, error: errorCi } = await supabase
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(correo)) {
+        return {
+          exito: false,
+          errores: ["El correo electrónico no es válido"],
+          mensaje: "Error de validación",
+        };
+      }
+
+      const { data: existeCi } = await supabase
         .from("usuario")
         .select("ci")
-        .eq("ci", nuevoAdmin.ci)
+        .eq("ci", ci)
         .single();
 
       if (existeCi) {
@@ -32,10 +67,10 @@ class AdministradorService {
         };
       }
 
-      const { data: existeCorreo, error: errorCorreo } = await supabase
+      const { data: existeCorreo } = await supabase
         .from("usuario")
         .select("correo")
-        .eq("correo", nuevoAdmin.correo)
+        .eq("correo", correo)
         .single();
 
       if (existeCorreo) {
@@ -46,11 +81,18 @@ class AdministradorService {
         };
       }
 
+      const baseLoginId = LoginId.generarBase({
+        nombre,
+        apellido_paterno,
+        apellido_materno,
+        sufijo: LoginId.sufijoDeRol("administrador"),
+      });
+      const loginId = await LoginId.generarUnico(baseLoginId, existeLoginId);
+      const contraseniaInicial = PasswordUtils.generar();
+
+      let passwordHasheada;
       try {
-        const passwordHasheada = await EncryptUtils.hashPassword(
-          nuevoAdmin.contrasenia,
-        );
-        nuevoAdmin.contrasenia = passwordHasheada;
+        passwordHasheada = await EncryptUtils.hashPassword(contraseniaInicial);
       } catch (error) {
         console.error("Error al hashear contraseña:", error);
         return {
@@ -60,7 +102,21 @@ class AdministradorService {
         };
       }
 
-      const datosParaInsertar = nuevoAdmin.toDatabase();
+      const datosParaInsertar = {
+        ci: String(ci),
+        rol_id_rol: 1,
+        nombre,
+        apellido_paterno,
+        apellido_materno,
+        login_id: loginId,
+        correo,
+        telefono: telefono || null,
+        contrasenia: passwordHasheada,
+        fecha_nac: fecha_nac || null,
+        direccion: direccion || null,
+        carrera_usuario: null,
+        estado: true,
+      };
 
       const { data, error } = await supabase
         .from("usuario")
@@ -81,7 +137,11 @@ class AdministradorService {
 
       return {
         exito: true,
-        data: data[0],
+        data: {
+          ...respuestaData,
+          login_id: loginId,
+          contrasenia_inicial: contraseniaInicial,
+        },
         mensaje: "Administrador registrado exitosamente",
       };
     } catch (error) {
@@ -103,6 +163,9 @@ class AdministradorService {
                     ci,
                     rol_id_rol,
                     nombre,
+                    apellido_paterno,
+                    apellido_materno,
+                    login_id,
                     telefono,
                     fecha_nac,
                     direccion,
@@ -171,22 +234,37 @@ class AdministradorService {
         };
       }
 
-      const camposPermitidos = ["contrasenia", "telefono", "direccion"];
+      const camposPermitidos = ["correo", "telefono", "direccion"];
 
       const datosFiltrados = {};
       const camposRecibidos = Object.keys(datosActualizar);
 
+      const camposInvalidos = camposRecibidos.filter(
+        (campo) => !camposPermitidos.includes(campo),
+      );
+
+      if (camposInvalidos.length > 0) {
+        return {
+          exito: false,
+          errores: [
+            "Campo no editable: " +
+              camposInvalidos.join(", ") +
+              ". Permitidos: " +
+              camposPermitidos.join(", "),
+          ],
+          mensaje: "Error de validación",
+        };
+      }
+
       camposRecibidos.forEach((campo) => {
-        if (camposPermitidos.includes(campo)) {
-          datosFiltrados[campo] = datosActualizar[campo];
-        }
+        datosFiltrados[campo] = datosActualizar[campo];
       });
 
       if (Object.keys(datosFiltrados).length === 0) {
         return {
           exito: false,
           errores: [
-            "No se enviaron campos válidos para actualizar. Los campos permitidos son: contraseña, teléfono, dirección",
+            "No se enviaron campos válidos para actualizar. Los campos permitidos son: correo, teléfono, dirección",
           ],
           mensaje: "Error de validación",
         };
@@ -194,20 +272,21 @@ class AdministradorService {
 
       const erroresValidacion = [];
 
-      if (datosFiltrados.hasOwnProperty("contrasenia")) {
-        const validacionPassword = EncryptUtils.validarFortalezaPassword(
-          datosFiltrados.contrasenia,
-        );
-        if (!validacionPassword.valida) {
-          erroresValidacion.push(...validacionPassword.errores);
+      if (datosFiltrados.hasOwnProperty("correo")) {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(datosFiltrados.correo)) {
+          erroresValidacion.push("El correo electrónico no es válido");
         } else {
-          try {
-            const passwordHasheada = await EncryptUtils.hashPassword(
-              datosFiltrados.contrasenia,
+          const { data: correoTomado } = await supabase
+            .from("usuario")
+            .select("ci")
+            .eq("correo", datosFiltrados.correo)
+            .maybeSingle();
+
+          if (correoTomado && String(correoTomado.ci) !== String(ci)) {
+            erroresValidacion.push(
+              "Ya existe un usuario con ese correo electrónico",
             );
-            datosFiltrados.contrasenia = passwordHasheada;
-          } catch (error) {
-            erroresValidacion.push("Error al procesar la nueva contraseña");
           }
         }
       }

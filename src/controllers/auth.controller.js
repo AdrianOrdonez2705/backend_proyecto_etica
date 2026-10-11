@@ -3,17 +3,18 @@ const authService = require("../services/auth.service");
 class AuthController {
   async login(req, res) {
     try {
-      const { correo, password } = req.body;
+      const identificador = req.body.login_id || req.body.correo;
+      const { password } = req.body;
 
-      if (!correo || !password) {
+      if (!identificador || !password) {
         return res.status(400).json({
           exito: false,
           mensaje: "Error de validación",
-          errores: ["El correo y la contraseña son requeridos"],
+          errores: ["El Login ID y la contraseña son requeridos"],
         });
       }
 
-      const resultado = await authService.login(correo, password);
+      const resultado = await authService.login(identificador, password);
 
       if (resultado.exito) {
         return res.status(200).json({
@@ -22,7 +23,17 @@ class AuthController {
           data: resultado.data,
         });
       } else {
-        return res.status(401).json({
+        let estado = 401;
+        if (
+          resultado.mensaje ===
+            "No se pudo enviar el código de verificación" ||
+          resultado.mensaje === "Error de conectividad con la base de datos"
+        ) {
+          estado = 503;
+        } else if (resultado.mensaje === "Error de base de datos") {
+          estado = 500;
+        }
+        return res.status(estado).json({
           exito: false,
           mensaje: resultado.mensaje,
           errores: resultado.errores,
@@ -30,6 +41,155 @@ class AuthController {
       }
     } catch (error) {
       console.error("Error en controlador login:", error);
+      return res.status(500).json({
+        exito: false,
+        mensaje: "Error interno del servidor",
+        errores: ["Ocurrió un error inesperado"],
+      });
+    }
+  }
+
+  async verificarCodigo(req, res) {
+    try {
+      const { desafio_id, codigo } = req.body;
+
+      if (!desafio_id || !codigo) {
+        return res.status(400).json({
+          exito: false,
+          mensaje: "Error de validación",
+          errores: ["El desafío y el código son requeridos"],
+        });
+      }
+
+      const resultado = await authService.verificarDesafio(
+        desafio_id,
+        codigo,
+      );
+
+      if (resultado.exito) {
+        return res.status(200).json({
+          exito: true,
+          mensaje: resultado.mensaje,
+          data: resultado.data,
+        });
+      } else {
+        let estado = 401;
+        if (
+          resultado.mensaje === "Error de conectividad con la base de datos"
+        ) {
+          estado = 503;
+        } else if (resultado.mensaje === "Error de base de datos") {
+          estado = 500;
+        }
+        return res.status(estado).json({
+          exito: false,
+          mensaje: resultado.mensaje,
+          errores: resultado.errores,
+        });
+      }
+    } catch (error) {
+      console.error("Error en controlador verificarCodigo:", error);
+      return res.status(500).json({
+        exito: false,
+        mensaje: "Error interno del servidor",
+        errores: ["Ocurrió un error inesperado"],
+      });
+    }
+  }
+
+  async reenviarCodigo(req, res) {
+    try {
+      const { desafio_id } = req.body;
+
+      if (!desafio_id) {
+        return res.status(400).json({
+          exito: false,
+          mensaje: "Error de validación",
+          errores: ["El desafío es requerido"],
+        });
+      }
+
+      const resultado = await authService.reenviarCodigo(desafio_id);
+
+      if (resultado.exito) {
+        return res.status(200).json({
+          exito: true,
+          mensaje: resultado.mensaje,
+          data: resultado.data,
+        });
+      } else {
+        let estado = 401;
+        if (
+          resultado.mensaje === "Error de conectividad con la base de datos"
+        ) {
+          estado = 503;
+        } else if (resultado.mensaje === "Error de base de datos") {
+          estado = 500;
+        } else if (
+          resultado.errores.includes(
+            "Espera antes de solicitar un nuevo código",
+          )
+        ) {
+          estado = 429;
+        }
+        return res.status(estado).json({
+          exito: false,
+          mensaje: resultado.mensaje,
+          errores: resultado.errores,
+        });
+      }
+    } catch (error) {
+      console.error("Error en controlador reenviarCodigo:", error);
+      return res.status(500).json({
+        exito: false,
+        mensaje: "Error interno del servidor",
+        errores: ["Ocurrió un error inesperado"],
+      });
+    }
+  }
+
+  async cambiarContrasenia(req, res) {
+    try {
+      const { actual, nueva } = req.body;
+
+      if (!actual || !nueva) {
+        return res.status(400).json({
+          exito: false,
+          mensaje: "Error de validación",
+          errores: ["La contraseña actual y la nueva son requeridas"],
+        });
+      }
+
+      const resultado = await authService.cambiarContrasenia(
+        req.usuario.ci,
+        actual,
+        nueva,
+      );
+
+      if (resultado.exito) {
+        return res.status(200).json({
+          exito: true,
+          mensaje: resultado.mensaje,
+        });
+      } else {
+        let estado = 401;
+        if (
+          resultado.mensaje === "Error de conectividad con la base de datos"
+        ) {
+          estado = 503;
+        } else if (resultado.mensaje === "Error de base de datos") {
+          estado = 500;
+        } else if (resultado.mensaje === "Error de validación") {
+          estado = 400;
+        }
+        return res.status(estado).json({
+          exito: false,
+          mensaje: resultado.mensaje,
+          errores: resultado.errores,
+        });
+      }
+    } catch (error) {
+      console.error("Error en controlador cambiarContrasenia:", error);
       return res.status(500).json({
         exito: false,
         mensaje: "Error interno del servidor",

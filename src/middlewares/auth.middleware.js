@@ -1,34 +1,11 @@
 const JwtUtils = require("../utils/jwt");
+const permisoService = require("../services/permiso.service");
 
 const verificarAutenticacion = (req, res, next) => {
   return JwtUtils.verificarTokenMiddleware(req, res, next);
 };
 
-const verificarRol = (rolesPermitidos) => {
-  return (req, res, next) => {
-    if (!req.usuario) {
-      return res.status(401).json({
-        exito: false,
-        mensaje: "No autorizado",
-        errores: ["Usuario no autenticado"],
-      });
-    }
-
-    const rolUsuario = req.usuario.rol?.id || req.usuario.rol;
-
-    if (!rolesPermitidos.includes(rolUsuario)) {
-      return res.status(403).json({
-        exito: false,
-        mensaje: "Acceso prohibido",
-        errores: ["No tiene permisos suficientes para esta operación"],
-      });
-    }
-
-    next();
-  };
-};
-
-const verificarPermiso = (permiso) => {
+const verificarPermisoCodigo = (codigo) => {
   return async (req, res, next) => {
     try {
       if (!req.usuario) {
@@ -39,15 +16,10 @@ const verificarPermiso = (permiso) => {
         });
       }
 
-      const supabase = require("../config/supabase");
-
-      const { data, error } = await supabase
-        .from("usuario")
-        .select("rol:rol_id_rol(accesos)")
-        .eq("ci", req.usuario.ci)
-        .single();
-
-      if (error || !data) {
+      let permisos;
+      try {
+        permisos = await permisoService.permisosDeUsuario(req.usuario.ci);
+      } catch (errorVerificacion) {
         return res.status(403).json({
           exito: false,
           mensaje: "Acceso prohibido",
@@ -55,14 +27,11 @@ const verificarPermiso = (permiso) => {
         });
       }
 
-      const accesos = data.rol.accesos || "";
-      const permisos = accesos.split(",").map((p) => p.trim());
-
-      if (!permisos.includes(permiso)) {
+      if (!permisos.includes(codigo)) {
         return res.status(403).json({
           exito: false,
           mensaje: "Acceso prohibido",
-          errores: [`No tiene el permiso requerido: ${permiso}`],
+          errores: ["No tiene el permiso requerido: " + codigo],
         });
       }
 
@@ -78,9 +47,7 @@ const verificarPermiso = (permiso) => {
   };
 };
 
-const verificarAccesoPropioOAdmin = (
-  permisoRequerido = "registro de usuarios",
-) => {
+const verificarAccesoPropioOAdmin = (permisoCodigo = "usuarios.ver") => {
   return async (req, res, next) => {
     try {
       if (!req.usuario) {
@@ -98,35 +65,9 @@ const verificarAccesoPropioOAdmin = (
         return next();
       }
 
+      let permisos;
       try {
-        const supabase = require("../config/supabase");
-
-        const { data, error } = await supabase
-          .from("usuario")
-          .select("rol:rol_id_rol(accesos)")
-          .eq("ci", usuario.ci)
-          .single();
-
-        if (error || !data) {
-          return res.status(403).json({
-            exito: false,
-            mensaje: "Acceso prohibido",
-            errores: ["No tiene permisos para ver este registro"],
-          });
-        }
-
-        const accesos = data.rol.accesos || "";
-        const permisos = accesos.split(",").map((p) => p.trim());
-
-        if (permisos.includes(permisoRequerido)) {
-          return next();
-        }
-
-        return res.status(403).json({
-          exito: false,
-          mensaje: "Acceso prohibido",
-          errores: ["No autorizado para ver este registro"],
-        });
+        permisos = await permisoService.permisosDeUsuario(usuario.ci);
       } catch (permisoError) {
         console.error("Error al verificar permisos:", permisoError);
         return res.status(500).json({
@@ -135,6 +76,16 @@ const verificarAccesoPropioOAdmin = (
           errores: ["Error al verificar autorización"],
         });
       }
+
+      if (permisos.includes(permisoCodigo)) {
+        return next();
+      }
+
+      return res.status(403).json({
+        exito: false,
+        mensaje: "Acceso prohibido",
+        errores: ["No autorizado para ver este registro"],
+      });
     } catch (error) {
       console.error("Error en verificarAccesoPropioOAdmin:", error);
       return res.status(500).json({
@@ -148,7 +99,6 @@ const verificarAccesoPropioOAdmin = (
 
 module.exports = {
   verificarAutenticacion,
-  verificarRol,
-  verificarPermiso,
+  verificarPermisoCodigo,
   verificarAccesoPropioOAdmin,
 };

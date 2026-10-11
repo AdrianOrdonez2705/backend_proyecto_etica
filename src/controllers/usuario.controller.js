@@ -1,0 +1,129 @@
+const usuarioService = require("../services/usuario.service");
+
+function responderError(res, error) {
+  if (error.status === 400) {
+    return res.status(400).json({
+      exito: false,
+      mensaje: error.message,
+      errores: [error.message],
+    });
+  }
+  if (error.status === 403) {
+    return res.status(403).json({
+      exito: false,
+      mensaje: error.message,
+      errores: [error.message],
+    });
+  }
+  if (error.status === 404) {
+    return res.status(404).json({
+      exito: false,
+      mensaje: error.message,
+      errores: [error.message],
+    });
+  }
+  if (error.status === 409) {
+    return res.status(409).json({
+      exito: false,
+      mensaje: error.message,
+      errores: [error.message],
+    });
+  }
+  console.error("Error en usuario.controller:", error);
+  return res.status(500).json({
+    exito: false,
+    mensaje: "Error interno del servidor",
+    errores: [error.message],
+  });
+}
+
+async function crearUsuario(req, res) {
+  try {
+    const resultado = await usuarioService.crearUsuario(req.body);
+    return res.status(201).json({
+      exito: true,
+      mensaje: "Usuario creado exitosamente",
+      data: resultado,
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+}
+
+async function listarUsuarios(req, res) {
+  try {
+    const usuarios = await usuarioService.listarUsuarios();
+    return res.json({
+      exito: true,
+      mensaje: "Usuarios obtenidos exitosamente",
+      data: usuarios,
+      total: usuarios.length,
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+}
+
+async function obtenerUsuario(req, res) {
+  try {
+    const usuario = await usuarioService.obtenerUsuario(req.params.ci);
+    return res.json({
+      exito: true,
+      mensaje: "Usuario obtenido exitosamente",
+      data: usuario,
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+}
+
+async function editarUsuario(req, res) {
+  try {
+    const usuario = await usuarioService.editarUsuario(
+      req.params.ci,
+      req.body,
+    );
+    return res.json({
+      exito: true,
+      mensaje: "Usuario actualizado exitosamente",
+      data: usuario,
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+}
+
+async function eliminarUsuario(req, res) {
+  try {
+    const resultado = await usuarioService.eliminarUsuario(req.params.ci);
+    return res.json({
+      exito: true,
+      mensaje: "Usuario eliminado exitosamente",
+      data: resultado,
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+}
+
+async function verAcademico(req, res) {
+  try {
+    const ficha = await usuarioService.verAcademico(req.params.ci);
+    return res.json({
+      exito: true,
+      mensaje: "Información obtenida exitosamente",
+      data: ficha,
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+}
+
+module.exports = {
+  crearUsuario,
+  listarUsuarios,
+  obtenerUsuario,
+  editarUsuario,
+  eliminarUsuario,
+  verAcademico,
+};

@@ -5,5 +5,5 @@ src/.env
 src/.env.example
 .opencode/
 AGENTS.md
-database.types.ts
 MAIL.md
+database.types.ts

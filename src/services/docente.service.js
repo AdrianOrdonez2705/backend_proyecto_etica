@@ -1,5 +1,18 @@
 const supabase = require("../config/supabase");
 const EncryptUtils = require("../utils/encrypt");
+const LoginId = require("../utils/loginId");
+const PasswordUtils = require("../utils/password");
+
+async function existeLoginId(loginId) {
+  const { data, error } = await supabase
+    .from("usuario")
+    .select("ci")
+    .eq("login_id", loginId)
+    .maybeSingle();
+
+  if (error) throw error;
+  return !!data;
+}
 
 class DocenteService {
   async registrarDocente(datosDocente) {
@@ -34,13 +47,24 @@ class DocenteService {
         throw new Error("No se encontró el rol de docente en el sistema");
       }
 
+      const baseLoginId = LoginId.generarBase({
+        nombre: datosDocente.nombre,
+        apellido_paterno: datosDocente.apellido_paterno,
+        apellido_materno: datosDocente.apellido_materno,
+        sufijo: LoginId.sufijoDeRol("docente"),
+      });
+      const loginId = await LoginId.generarUnico(baseLoginId, existeLoginId);
+      const contraseniaInicial = PasswordUtils.generar();
       const contraseniaHasheada = await EncryptUtils.hashPassword(
-        datosDocente.contrasenia,
+        contraseniaInicial,
       );
 
       const nuevoUsuario = {
         ci: datosDocente.ci,
         nombre: datosDocente.nombre,
+        apellido_paterno: datosDocente.apellido_paterno,
+        apellido_materno: datosDocente.apellido_materno,
+        login_id: loginId,
         correo: datosDocente.correo,
         telefono: datosDocente.telefono,
         contrasenia: contraseniaHasheada,
@@ -69,6 +93,8 @@ class DocenteService {
           ci: data[0].ci,
           nombre: data[0].nombre,
           correo: data[0].correo,
+          login_id: loginId,
+          contrasenia_inicial: contraseniaInicial,
         },
       };
     } catch (error) {
@@ -91,6 +117,42 @@ class DocenteService {
     }
   }
 
+  async listarOpcionesDocentes() {
+    try {
+      const { data, error } = await supabase
+        .from("usuario")
+        .select(
+          `
+          ci,
+          nombre,
+          apellido_paterno,
+          apellido_materno,
+          rol!inner(rol)
+        `,
+        )
+        .eq("rol.rol", "docente")
+        .eq("estado", true)
+        .order("nombre", { ascending: true });
+
+      if (error) {
+        throw new Error("Error al obtener los docentes: " + error.message);
+      }
+
+      return (data || []).map((docente) => ({
+        ci: docente.ci,
+        nombre: docente.nombre,
+        apellido_paterno: docente.apellido_paterno,
+        apellido_materno: docente.apellido_materno,
+        nombre_completo: [docente.nombre, docente.apellido_paterno, docente.apellido_materno]
+          .filter(Boolean)
+          .join(" "),
+      }));
+    } catch (error) {
+      console.error("Error en listarOpcionesDocentes:", error);
+      throw error;
+    }
+  }
+
   async obtenerDocentes() {
     try {
       const { data, error } = await supabase
@@ -99,6 +161,9 @@ class DocenteService {
           `
           ci,
           nombre,
+          apellido_paterno,
+          apellido_materno,
+          login_id,
           correo,
           telefono,
           direccion,
@@ -144,11 +209,12 @@ class DocenteService {
       if (datosActualizar.direccion !== undefined) {
         datosPermitidos.direccion = datosActualizar.direccion;
       }
-      if (datosActualizar.contrasenia !== undefined) {
-        const contraseniaHasheada = await EncryptUtils.hashPassword(
-          datosActualizar.contrasenia,
-        );
-        datosPermitidos.contrasenia = contraseniaHasheada;
+      if (datosActualizar.correo !== undefined) {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(datosActualizar.correo)) {
+          throw new Error("El formato del correo electrónico no es válido");
+        }
+        datosPermitidos.correo = datosActualizar.correo;
       }
 
       if (Object.keys(datosPermitidos).length === 0) {
@@ -228,6 +294,9 @@ class DocenteService {
           `
           ci,
           nombre,
+          apellido_paterno,
+          apellido_materno,
+          login_id,
           correo,
           telefono,
           direccion,
@@ -315,6 +384,8 @@ class DocenteService {
           usuario:usuario_ci (
             ci,
             nombre,
+            apellido_paterno,
+            apellido_materno,
             correo,
             notas!left (
               id_nota,
@@ -332,11 +403,18 @@ class DocenteService {
 
       const estudiantes = data.map((e) => {
         const usuario = e.inscripcion?.usuario;
+        const nombreCompleto = [
+          usuario?.nombre,
+          usuario?.apellido_paterno,
+          usuario?.apellido_materno,
+        ]
+          .filter(Boolean)
+          .join(" ");
 
         return {
           id_estudiante: usuario?.ci,
           correo: usuario?.correo,
-          nombre: usuario?.nombre ?? "Sin nombre",
+          nombre: nombreCompleto || usuario?.nombre || "Sin nombre",
           notas: (usuario?.notas || [])
             .filter((n) => n.materia_id_materia === id_materia)
             .map((n) => ({

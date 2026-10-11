@@ -1,10 +1,20 @@
 const { generarCertificadoPDFBuffer } = require("../utils/certificadoPdf");
-const { enviarFacturaPorCorreo } = require("../utils/mailer");
+const { enviarCorreo, verificarConfig } = require("../utils/mailer");
 const { hoyISO } = require("./inscripcion.service");
+
+function mailConfigurado() {
+  try {
+    verificarConfig();
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
 
 async function emitirCertificadosCurso(idMateria, estudiantes) {
   const resultados = [];
   const fechaEmision = hoyISO();
+  const configMail = mailConfigurado();
 
   for (const est of estudiantes) {
     const status = {
@@ -23,7 +33,13 @@ async function emitirCertificadosCurso(idMateria, estudiantes) {
       });
       status.pdf_generado = true;
 
-      await enviarFacturaPorCorreo({
+      if (!configMail) {
+        status.error = "EMAIL_USER / EMAIL_PASS no configurado";
+        resultados.push(status);
+        continue;
+      }
+
+      await enviarCorreo({
         to: est.correo,
         subject: `Certificado de Aprobación: ${idMateria}`,
         text: `Estimado(a) ${est.nombre},\n\nMuchas felicidades por haber concluido exitosamente el curso "${idMateria}".\n\nAdjunto a este correo encontrarás tu certificado oficial de finalización.\n\nAtentamente,\nSix Seven Academy`,

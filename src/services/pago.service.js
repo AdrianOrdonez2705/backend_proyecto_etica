@@ -1,7 +1,7 @@
 const supabase = require("../config/supabase");
 
 const { generarFacturaPDFBuffer } = require("../utils/facturaPdf");
-const { enviarFacturaPorCorreo } = require("../utils/mailer");
+const { enviarCorreo } = require("../utils/mailer");
 
 function makeError(status, message, data = null) {
   const err = new Error(message);
@@ -289,7 +289,7 @@ async function pagarInscripcion(ci, idInscripcion, payload) {
         detalle: "EMAIL_USER / EMAIL_PASS no configurado",
       };
     } else {
-      const info = await enviarFacturaPorCorreo({
+      const info = await enviarCorreo({
         to: correo,
         subject: `Factura #${factura.id_factura} - SixSeven Academy`,
         text: `Hola ${razon_social},\n\nAdjunto encontrarás tu factura #${factura.id_factura}.\n\nGracias.`,

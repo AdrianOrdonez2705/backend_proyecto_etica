@@ -2,7 +2,10 @@ const carreraService = require("../services/carrera.service");
 
 const crearCarrera = async (req, res, next) => {
   try {
-    const carrera = await carreraService.crearCarrera(req.body);
+    const carrera = await carreraService.crearCarrera({
+      ...req.body,
+      usuario_ci: req.usuario.ci,
+    });
 
     res.status(201).json({
       success: true,
@@ -40,7 +43,7 @@ const actualizarCarrera = async (req, res, next) => {
   try {
     const carrera = await carreraService.actualizarCarrera(
       req.params.codigo,
-      req.body,
+      { ...req.body, usuario_ci: req.body.usuario_ci || req.usuario.ci },
     );
 
     res.status(200).json({

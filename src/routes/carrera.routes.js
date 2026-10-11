@@ -3,7 +3,7 @@ const carreraController = require("../controllers/carrera.controller");
 
 const {
   verificarAutenticacion,
-  verificarPermiso,
+  verificarPermisoCodigo,
 } = require("../middlewares/auth.middleware");
 
 const router = Router();
@@ -11,46 +11,49 @@ const router = Router();
 router.get(
   "/disponibles",
   verificarAutenticacion,
+  verificarPermisoCodigo("oferta.ver"),
   carreraController.obtenerCarreras,
 );
 
 router.get(
   "/disponibles/:codigo",
   verificarAutenticacion,
+  verificarPermisoCodigo("oferta.ver"),
   carreraController.obtenerCarreraSinMaterias,
 );
 
 router.get(
   "/disponibles/:codigo/materias",
   verificarAutenticacion,
+  verificarPermisoCodigo("oferta.ver"),
   carreraController.obtenerMateriasPorCarrera,
 );
 
 router.post(
   "/",
   verificarAutenticacion,
-  verificarPermiso("crear carreras"),
+  verificarPermisoCodigo("carreras.crear"),
   carreraController.crearCarrera,
 );
 
 router.get(
   "/",
   verificarAutenticacion,
-  verificarPermiso("crear carreras"),
+  verificarPermisoCodigo("carreras.ver"),
   carreraController.obtenerCarreras,
 );
 
 router.put(
   "/:codigo",
   verificarAutenticacion,
-  verificarPermiso("crear carreras"),
+  verificarPermisoCodigo("carreras.editar"),
   carreraController.actualizarCarrera,
 );
 
 router.get(
   "/:codigo",
   verificarAutenticacion,
-  verificarPermiso("crear carreras"),
+  verificarPermisoCodigo("carreras.ver"),
   carreraController.obtenerCarreraPorCodigo,
 );
 

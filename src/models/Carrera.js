@@ -4,6 +4,7 @@ class Carrera {
     this.nombre = data.nombre;
     this.descripcion = data.descripcion;
     this.duracion = data.duracion;
+    this.usuario_ci = data.usuario_ci;
   }
 
   validar() {
@@ -33,6 +34,14 @@ class Carrera {
       errores.push("La descripción es obligatoria");
     }
 
+    if (
+      !this.usuario_ci ||
+      typeof this.usuario_ci !== "string" ||
+      this.usuario_ci.trim() === ""
+    ) {
+      errores.push("El responsable de la carrera es obligatorio");
+    }
+
     return {
       valido: errores.length === 0,
       errores,
@@ -45,6 +54,7 @@ class Carrera {
       nombre: this.nombre,
       descripcion: this.descripcion,
       duracion: this.duracion,
+      usuario_ci: this.usuario_ci,
     };
   }
 }

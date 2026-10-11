@@ -3,8 +3,7 @@ const aulaController = require("../controllers/aula.controller");
 
 const {
   verificarAutenticacion,
-  verificarRol,
-  verificarPermiso,
+  verificarPermisoCodigo,
 } = require("../middlewares/auth.middleware");
 
 const router = Router();
@@ -12,24 +11,21 @@ const router = Router();
 router.get(
   "/",
   verificarAutenticacion,
-  verificarRol([1]),
-  verificarPermiso("ver cursos"),
+  verificarPermisoCodigo("aulas.ver"),
   aulaController.listar,
 );
 
 router.get(
   "/:id",
   verificarAutenticacion,
-  verificarRol([1]),
-  verificarPermiso("ver cursos"),
+  verificarPermisoCodigo("aulas.ver"),
   aulaController.obtenerPorId,
 );
 
 router.post(
   "/nuevaAula",
   verificarAutenticacion,
-  verificarRol([1]),
-  verificarPermiso("ver cursos"),
+  verificarPermisoCodigo("aulas.crear"),
   aulaController.insertarAulaNueva,
 );
 

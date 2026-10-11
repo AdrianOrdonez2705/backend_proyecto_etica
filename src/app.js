@@ -28,24 +28,33 @@ app.use("/api", routes);
 
 app.use(errorMiddleware);
 
-const { enviarFacturaPorCorreo } = require("./utils/mailer");
+const { enviarCorreo } = require("./utils/mailer");
+const {
+  verificarAutenticacion,
+  verificarPermisoCodigo,
+} = require("./middlewares/auth.middleware");
 
-app.get("/test-mail-simple", async (req, res) => {
-  try {
-    const info = await enviarFacturaPorCorreo({
-      to: "fabriadri2705@gmail.com",
-      subject: "Test simple",
-      text: "Sin puppeteer",
-      pdfBuffer: Buffer.from("test"),
-      filename: "test.pdf",
-    });
+app.get(
+  "/test-mail-simple",
+  verificarAutenticacion,
+  verificarPermisoCodigo("usuarios.listar"),
+  async (req, res) => {
+    try {
+      const info = await enviarCorreo({
+        to: "fabriadri2705@gmail.com",
+        subject: "Test simple",
+        text: "Sin puppeteer",
+        pdfBuffer: Buffer.from("test"),
+        filename: "test.pdf",
+      });
 
-    res.send("Correo OK");
-  } catch (err) {
-    console.error("ERROR MAIL:", err.message);
-    res.status(500).send(err.message);
-  }
-});
+      res.send("Correo OK");
+    } catch (err) {
+      console.error("ERROR MAIL:", err.message);
+      res.status(500).send(err.message);
+    }
+  },
+);
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {

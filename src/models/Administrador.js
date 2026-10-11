@@ -1,12 +1,13 @@
-const EncryptUtils = require("../utils/encrypt");
 class Administrador {
   constructor(data) {
     this.ci = data.ci;
     this.rol_id_rol = data.rol_id_rol || 1;
     this.nombre = data.nombre;
+    this.apellido_paterno = data.apellido_paterno;
+    this.apellido_materno = data.apellido_materno;
+    this.login_id = data.login_id;
     this.correo = data.correo;
     this.telefono = data.telefono;
-    this.contrasenia = data.contrasenia;
     this.fecha_nac = data.fecha_nac;
     this.direccion = data.direccion;
   }
@@ -30,6 +31,22 @@ class Administrador {
       errores.push("El nombre es requerido y debe ser texto");
     }
 
+    if (
+      !this.apellido_paterno ||
+      typeof this.apellido_paterno !== "string" ||
+      this.apellido_paterno.trim() === ""
+    ) {
+      errores.push("El apellido paterno es requerido y debe ser texto");
+    }
+
+    if (
+      !this.apellido_materno ||
+      typeof this.apellido_materno !== "string" ||
+      this.apellido_materno.trim() === ""
+    ) {
+      errores.push("El apellido materno es requerido y debe ser texto");
+    }
+
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!this.correo || !emailRegex.test(this.correo)) {
       errores.push("El correo electrónico no es válido");
@@ -37,17 +54,6 @@ class Administrador {
 
     if (this.telefono && typeof this.telefono !== "string") {
       errores.push("El teléfono debe ser texto");
-    }
-
-    if (!this.contrasenia) {
-      errores.push("La contraseña es requerida");
-    } else {
-      const validacionPassword = EncryptUtils.validarFortalezaPassword(
-        this.contrasenia,
-      );
-      if (!validacionPassword.valida) {
-        errores.push(...validacionPassword.errores);
-      }
     }
 
     if (!this.fecha_nac) {
@@ -74,9 +80,11 @@ class Administrador {
       ci: this.ci,
       rol_id_rol: this.rol_id_rol,
       nombre: this.nombre,
+      apellido_paterno: this.apellido_paterno,
+      apellido_materno: this.apellido_materno,
+      login_id: this.login_id,
       correo: this.correo,
       telefono: this.telefono,
-      contrasenia: this.contrasenia,
       fecha_nac: this.fecha_nac,
       direccion: this.direccion,
     };

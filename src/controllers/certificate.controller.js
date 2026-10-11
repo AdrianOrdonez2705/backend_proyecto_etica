@@ -1,4 +1,5 @@
 const service = require("../services/certificate.service");
+const { esMateriaDeDocente } = require("../utils/propiedad");
 
 async function generarCertificados(req, res) {
   try {
@@ -13,6 +14,14 @@ async function generarCertificados(req, res) {
         success: false,
         message:
           "Se requiere el ID de la materia y una lista de estudiantes válida.",
+      });
+    }
+
+    const esDueno = await esMateriaDeDocente(id_materia, req.usuario.ci);
+    if (!esDueno) {
+      return res.status(403).json({
+        success: false,
+        message: "La materia no pertenece al docente autenticado.",
       });
     }
 

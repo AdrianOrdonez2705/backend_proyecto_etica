@@ -3,8 +3,7 @@ const controller = require("../controllers/inscripcion.controller");
 
 const {
   verificarAutenticacion,
-  verificarRol,
-  verificarPermiso,
+  verificarPermisoCodigo,
 } = require("../middlewares/auth.middleware");
 
 const router = Router();
@@ -12,103 +11,91 @@ const router = Router();
 router.get(
   "/materias",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("oferta.ver"),
   controller.listarMateriasDisponibles,
 );
 
 router.get(
   "/materias/:id",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("oferta.ver"),
   controller.obtenerDetalleMateria,
 );
 
 router.get(
   "/extracurriculares",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("oferta.ver"),
   controller.listarExtracurriculares,
 );
 
 router.get(
   "/extracurriculares/:id",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("oferta.ver"),
   controller.obtenerDetalleExtracurricular,
 );
 
 router.post(
   "/",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("inscripcion.crear"),
   controller.crearInscripcion,
 );
 
 router.get(
   "/mis-inscripciones",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("inscripcion.ver_propias"),
   controller.misInscripciones,
 );
 
 router.get(
   "/activas",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("inscripcion.ver_propias"),
   controller.listarInscripcionesActivas,
 );
 
 router.patch(
   "/:inscripcionId/materias/:materiaId/retirar",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("inscripcion.retirar"),
   controller.retirarMateria,
 );
 
 router.post(
   "/actualizar-estados",
   verificarAutenticacion,
-  verificarRol([1, 2]),
+  verificarPermisoCodigo("inscripcion.actualizar_estados"),
   controller.ejecutarActualizacionEstados,
 );
 
 router.get(
   "/en-curso",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("inscripcion.ver_propias"),
   controller.listarMateriasEnCurso,
 );
 
 router.get(
   "/culminadas",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("inscripcion.ver_propias"),
   controller.listarMateriasCulminadas,
 );
 
 router.get(
   "/retiradas",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("inscripcion.ver_propias"),
   controller.listarMateriasRetiradas,
 );
 
 router.get(
   "/estado-academico",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("inscripcion.ver_propias"),
   controller.listarEstadoAcademico,
 );
 
