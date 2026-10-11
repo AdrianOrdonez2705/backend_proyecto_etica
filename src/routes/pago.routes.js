@@ -3,8 +3,7 @@ const controller = require("../controllers/pago.controller");
 
 const {
   verificarAutenticacion,
-  verificarRol,
-  verificarPermiso,
+  verificarPermisoCodigo,
 } = require("../middlewares/auth.middleware");
 
 const router = Router();
@@ -12,24 +11,21 @@ const router = Router();
 router.get(
   "/inscripciones/:id_inscripcion/resumen",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("pagos.ver_resumen"),
   controller.resumenPago,
 );
 
 router.post(
   "/inscripciones/:id_inscripcion/pagar",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("pagos.pagar"),
   controller.pagarInscripcion,
 );
 
 router.get(
   "/facturas/:id_factura",
   verificarAutenticacion,
-  verificarRol([3]),
-  verificarPermiso("inscripcion a materias"),
+  verificarPermisoCodigo("pagos.ver_factura"),
   controller.obtenerFactura,
 );
 

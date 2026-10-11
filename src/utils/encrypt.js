@@ -39,8 +39,8 @@ class EncryptUtils {
       return { valida: false, errores };
     }
 
-    if (password.length < 6) {
-      errores.push("La contraseña debe tener al menos 6 caracteres");
+    if (password.length < 14) {
+      errores.push("La contraseña debe tener al menos 14 caracteres");
     }
 
     if (!/[A-Z]/.test(password)) {

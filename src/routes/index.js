@@ -12,16 +12,26 @@ const asistenciaRoutes = require("./asistencia.routes");
 const authController = require("../controllers/auth.controller");
 const authMiddleware = require("../middlewares/auth.middleware");
 const certificateRoutes = require("./certificate.routes");
+const rolRoutes = require("./rol.routes");
+const permisoRoutes = require("./permiso.routes");
+const usuarioRoutes = require("./usuario.routes");
 
 const router = express.Router();
 
 router.post("/auth/login", authController.login);
+router.post("/auth/verificar-codigo", authController.verificarCodigo);
+router.post("/auth/reenviar-codigo", authController.reenviarCodigo);
 router.post("/auth/logout", authController.logout);
 router.get("/auth/verificar", authController.verificarToken);
 router.get(
   "/auth/permisos",
   authMiddleware.verificarAutenticacion,
   authController.obtenerPermisos,
+);
+router.post(
+  "/auth/cambiar-contrasenia",
+  authMiddleware.verificarAutenticacion,
+  authController.cambiarContrasenia,
 );
 
 router.use("/estudiantes", estudianteRoutes);
@@ -36,10 +46,16 @@ router.use("/inscripcion", inscripcionRoutes);
 
 router.use("/asistencias", asistenciaRoutes);
 
+router.use("/roles", rolRoutes);
+
+router.use("/permisos", permisoRoutes);
+
+router.use("/usuarios", usuarioRoutes);
+
 router.post(
   "/administradores/registro",
   authMiddleware.verificarAutenticacion,
-  authMiddleware.verificarPermiso("registro de usuarios"),
+  authMiddleware.verificarPermisoCodigo("usuarios.crear"),
   administradorController.registrar,
 );
 
@@ -51,21 +67,21 @@ router.use("/certificados", certificateRoutes);
 router.get(
   "/administradores",
   authMiddleware.verificarAutenticacion,
-  authMiddleware.verificarPermiso("registro de usuarios"),
+  authMiddleware.verificarPermisoCodigo("usuarios.listar"),
   administradorController.obtenerTodos,
 );
 
 router.patch(
   "/administradores/:ci",
   authMiddleware.verificarAutenticacion,
-  authMiddleware.verificarPermiso("registro de usuarios"),
+  authMiddleware.verificarPermisoCodigo("usuarios.editar"),
   administradorController.actualizarParcial,
 );
 
 router.delete(
   "/administradores/:ci",
   authMiddleware.verificarAutenticacion,
-  authMiddleware.verificarPermiso("registro de usuarios"),
+  authMiddleware.verificarPermisoCodigo("usuarios.eliminar"),
   administradorController.eliminar,
 );
 

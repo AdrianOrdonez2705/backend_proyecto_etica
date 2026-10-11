@@ -3,90 +3,85 @@ const docenteController = require("../controllers/docente.controller");
 
 const {
   verificarAutenticacion,
-  verificarPermiso,
-  verificarRol,
+  verificarPermisoCodigo,
 } = require("../middlewares/auth.middleware");
 
-console.log("CARGÓ src/routes/docentes.routes.js");
-
 const router = Router();
-
-router.use((req, res, next) => {
-  console.log("DOCENTES ROUTE:", {
-    method: req.method,
-    originalUrl: req.originalUrl,
-    path: req.path,
-  });
-  next();
-});
 
 router.post(
   "/",
   verificarAutenticacion,
-  verificarPermiso("registro de usuarios"),
+  verificarPermisoCodigo("usuarios.crear"),
   docenteController.registrarDocente,
 );
 
 router.post(
   "/registrar-notas",
   verificarAutenticacion,
-  verificarPermiso("registro de notas"),
+  verificarPermisoCodigo("notas.registrar"),
   docenteController.registrarNotas,
 );
 
 router.put(
   "/editar-notas",
   verificarAutenticacion,
-  verificarPermiso("registro de notas"),
+  verificarPermisoCodigo("notas.editar"),
   docenteController.editarNotas,
 );
 
 router.get(
   "/verificar-ci/:ci",
   verificarAutenticacion,
-  verificarPermiso("registro de usuarios"),
+  verificarPermisoCodigo("usuarios.ver"),
   docenteController.verificarCI,
+);
+
+router.get(
+  "/opciones",
+  verificarAutenticacion,
+  verificarPermisoCodigo("materias.ver"),
+  docenteController.listarOpciones,
 );
 
 router.get(
   "/:id_materia/notas",
   verificarAutenticacion,
-  verificarPermiso("registro de notas"),
+  verificarPermisoCodigo("notas.ver_materia"),
   docenteController.obtenerNotasEstudiantes,
 );
 
 router.get(
   "/:ci/materias",
   verificarAutenticacion,
-  verificarPermiso("registro de asistencia"),
+  verificarPermisoCodigo("materias.ver"),
   docenteController.obtenerMateriasDocente,
 );
 
 router.put(
   "/:ci",
   verificarAutenticacion,
-  verificarPermiso("registro de usuarios"),
+  verificarPermisoCodigo("usuarios.editar"),
   docenteController.editarDocente,
 );
 
 router.delete(
   "/:ci",
   verificarAutenticacion,
-  verificarPermiso("registro de usuarios"),
+  verificarPermisoCodigo("usuarios.eliminar"),
   docenteController.eliminarDocente,
 );
 
 router.get(
   "/:ci",
   verificarAutenticacion,
-  verificarPermiso("registro de usuarios"),
+  verificarPermisoCodigo("usuarios.ver"),
   docenteController.obtenerDocente,
 );
 
 router.get(
   "/",
   verificarAutenticacion,
-  verificarRol([1, 4]),
+  verificarPermisoCodigo("usuarios.listar"),
   docenteController.obtenerDocentes,
 );
 

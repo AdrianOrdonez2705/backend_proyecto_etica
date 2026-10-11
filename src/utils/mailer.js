@@ -10,7 +10,17 @@ function getMailEnv() {
   };
 }
 
+function verificarConfig() {
+  const { user, pass } = getMailEnv();
+  if (!user || !pass) {
+    const err = new Error("EMAIL_USER / EMAIL_PASS no configurado");
+    err.status = 503;
+    throw err;
+  }
+}
+
 function crearTransport() {
+  verificarConfig();
   const { host, port, user, pass } = getMailEnv();
 
   return nodemailer.createTransport({
@@ -21,31 +31,29 @@ function crearTransport() {
   });
 }
 
-async function enviarFacturaPorCorreo({
-  to,
-  subject,
-  text,
-  pdfBuffer,
-  filename,
-}) {
+async function enviarCorreo({ to, subject, text, pdfBuffer, filename }) {
   const transporter = crearTransport();
   const { from } = getMailEnv();
+
+  const adjuntos = pdfBuffer
+    ? [
+        {
+          filename: filename || "documento.pdf",
+          content: pdfBuffer,
+          contentType: "application/pdf",
+        },
+      ]
+    : [];
 
   const info = await transporter.sendMail({
     from,
     to,
     subject,
     text,
-    attachments: [
-      {
-        filename: filename || "factura.pdf",
-        content: pdfBuffer,
-        contentType: "application/pdf",
-      },
-    ],
+    attachments: adjuntos,
   });
 
   return info;
 }
 
-module.exports = { enviarFacturaPorCorreo };
+module.exports = { enviarCorreo, verificarConfig, getMailEnv };

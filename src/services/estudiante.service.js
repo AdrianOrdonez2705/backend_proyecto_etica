@@ -1,5 +1,7 @@
 const bcrypt = require("bcrypt");
 const supabase = require("../config/supabase");
+const LoginId = require("../utils/loginId");
+const PasswordUtils = require("../utils/password");
 
 const SALT_ROUNDS = 10;
 
@@ -50,7 +52,7 @@ async function validateCarreraCodigo(codigo) {
 }
 
 const SELECT_ESTUDIANTE_CON_CARRERA = `
-    ci, rol_id_rol, nombre, correo, telefono, fecha_nac, direccion, carrera_usuario, estado,
+    ci, rol_id_rol, nombre, apellido_paterno, apellido_materno, login_id, correo, telefono, fecha_nac, direccion, carrera_usuario, estado,
     carrera:carrera_usuario (
         codigo,
         nombre,
@@ -59,25 +61,44 @@ const SELECT_ESTUDIANTE_CON_CARRERA = `
     )
 `;
 
+async function existeLoginId(loginId) {
+  const { data, error } = await supabase
+    .from("usuario")
+    .select("ci")
+    .eq("login_id", loginId)
+    .maybeSingle();
+
+  if (error) throw error;
+  return !!data;
+}
+
 async function createStudent(payload) {
   const {
     ci,
     nombre,
+    apellido_paterno,
+    apellido_materno,
     correo,
     telefono,
-    contrasenia,
     fecha_nac,
     direccion,
     carrera_usuario,
     carrera,
   } = payload;
 
-  if (!ci || !nombre || !correo || !contrasenia) {
+  if (
+    !ci ||
+    !nombre ||
+    !apellido_paterno ||
+    !apellido_materno ||
+    !correo
+  ) {
     const camposFaltantes = [];
     if (!ci) camposFaltantes.push("ci");
     if (!nombre) camposFaltantes.push("nombre");
+    if (!apellido_paterno) camposFaltantes.push("apellido_paterno");
+    if (!apellido_materno) camposFaltantes.push("apellido_materno");
     if (!correo) camposFaltantes.push("correo");
-    if (!contrasenia) camposFaltantes.push("contrasenia");
 
     const err = new Error("Faltan campos requeridos");
     err.status = 400;
@@ -106,7 +127,15 @@ async function createStudent(payload) {
   }
 
   const rol_id_rol = await getRolIdByName("ESTUDIANTE");
-  const passwordHash = await bcrypt.hash(contrasenia, SALT_ROUNDS);
+  const baseLoginId = LoginId.generarBase({
+    nombre,
+    apellido_paterno,
+    apellido_materno,
+    sufijo: LoginId.sufijoDeRol("estudiante"),
+  });
+  const loginId = await LoginId.generarUnico(baseLoginId, existeLoginId);
+  const contraseniaInicial = PasswordUtils.generar();
+  const passwordHash = await bcrypt.hash(contraseniaInicial, SALT_ROUNDS);
   const codigoCarrera = await validateCarreraCodigo(carrera_usuario ?? carrera);
 
   const { data, error } = await supabase
@@ -116,6 +145,9 @@ async function createStudent(payload) {
         ci: String(ci),
         rol_id_rol,
         nombre,
+        apellido_paterno,
+        apellido_materno,
+        login_id: loginId,
         correo,
         telefono: telefono ?? null,
         contrasenia: passwordHash,
@@ -129,7 +161,7 @@ async function createStudent(payload) {
     .single();
 
   if (error) throw error;
-  return data;
+  return { ...data, login_id: loginId, contrasenia_inicial: contraseniaInicial };
 }
 
 async function listStudents() {
@@ -175,14 +207,21 @@ async function updateStudent(ci, payload) {
   }
 
   const updates = {};
-  if (payload.nombre !== undefined) updates.nombre = payload.nombre;
   if (payload.correo !== undefined) updates.correo = payload.correo;
   if (payload.telefono !== undefined) updates.telefono = payload.telefono;
-  if (payload.fecha_nac !== undefined) updates.fecha_nac = payload.fecha_nac;
   if (payload.direccion !== undefined) updates.direccion = payload.direccion;
 
-  if (payload.contrasenia) {
-    updates.contrasenia = await bcrypt.hash(payload.contrasenia, SALT_ROUNDS);
+  const camposRecibidos = Object.keys(payload);
+  const camposInvalidos = camposRecibidos.filter(
+    (campo) => !["correo", "telefono", "direccion"].includes(campo),
+  );
+
+  if (camposInvalidos.length > 0) {
+    const err = new Error(
+      "Campo no editable: " + camposInvalidos.join(", "),
+    );
+    err.status = 400;
+    throw err;
   }
 
   if (Object.keys(updates).length === 0) {
@@ -240,9 +279,8 @@ async function deleteStudent(ci) {
 
 async function assignCarrera(ci, payload, user) {
   const esMismoEstudiante = user && String(user.ci) === String(ci);
-  const esAdmin = user && String(user.rol_id_rol) === "1";
 
-  if (!esMismoEstudiante && !esAdmin) {
+  if (!esMismoEstudiante) {
     const err = new Error("No autorizado");
     err.status = 403;
     throw err;

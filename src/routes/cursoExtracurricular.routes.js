@@ -3,8 +3,7 @@ const controller = require("../controllers/cursoExtracurricular.controller");
 
 const {
   verificarAutenticacion,
-  verificarRol,
-  verificarPermiso,
+  verificarPermisoCodigo,
 } = require("../middlewares/auth.middleware");
 
 const router = Router();
@@ -12,40 +11,35 @@ const router = Router();
 router.post(
   "/",
   verificarAutenticacion,
-  verificarRol([1]),
-  verificarPermiso("crear materias"),
+  verificarPermisoCodigo("extras.crear"),
   controller.crear,
 );
 
 router.get(
   "/",
   verificarAutenticacion,
-  verificarRol([1]),
-  verificarPermiso("ver cursos"),
+  verificarPermisoCodigo("extras.ver"),
   controller.listar,
 );
 
 router.get(
   "/:id",
   verificarAutenticacion,
-  verificarRol([1]),
-  verificarPermiso("ver cursos"),
+  verificarPermisoCodigo("extras.ver"),
   controller.obtenerPorId,
 );
 
 router.put(
   "/:id",
   verificarAutenticacion,
-  verificarRol([1]),
-  verificarPermiso("crear materias"),
+  verificarPermisoCodigo("extras.editar"),
   controller.actualizar,
 );
 
 router.delete(
   "/:id",
   verificarAutenticacion,
-  verificarRol([1]),
-  verificarPermiso("crear materias"),
+  verificarPermisoCodigo("extras.eliminar"),
   controller.eliminar,
 );
 

@@ -1,4 +1,5 @@
 const asistenciaService = require("../services/asistencia.service");
+const { esMateriaDeDocente } = require("../utils/propiedad");
 
 async function registrarAsistenciaClase(req, res, next) {
   try {
@@ -21,6 +22,15 @@ async function registrarAsistenciaClase(req, res, next) {
       });
     }
 
+    const esDueno = await esMateriaDeDocente(materiaId, req.usuario.ci);
+    if (!esDueno) {
+      return res.status(403).json({
+        success: false,
+        message: "Acceso prohibido",
+        data: ["La materia no pertenece al docente autenticado"],
+      });
+    }
+
     const result = await asistenciaService.registrarAsistenciaClase(
       materiaId,
       fecha,
@@ -40,6 +50,15 @@ async function registrarAsistenciaClase(req, res, next) {
 async function obtenerHistorialMateria(req, res, next) {
   try {
     const { materiaId } = req.params;
+
+    const esDueno = await esMateriaDeDocente(materiaId, req.usuario.ci);
+    if (!esDueno) {
+      return res.status(403).json({
+        success: false,
+        message: "Acceso prohibido",
+        data: ["La materia no pertenece al docente autenticado"],
+      });
+    }
 
     const result = await asistenciaService.obtenerHistorialMateria(materiaId);
 

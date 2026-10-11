@@ -2,6 +2,7 @@ const supabase = require("../config/supabase");
 
 const SELECT_CURSO = `
     id_materia,
+    codigo,
     usuario_ci,
     carrera_codigo,
     nombre,
@@ -80,6 +81,17 @@ async function existeCursoPorId(id_materia) {
     .from("materia")
     .select("id_materia")
     .eq("id_materia", String(id_materia))
+    .eq("estado", true)
+    .maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
+async function existeCursoPorCodigo(codigo) {
+  const { data, error } = await supabase
+    .from("materia")
+    .select("id_materia")
+    .eq("codigo", String(codigo).trim())
     .eq("estado", true)
     .maybeSingle();
   if (error) throw error;
@@ -212,7 +224,7 @@ async function crearCurso(payload) {
       errores: ["usuario_ci inválido (docente no existe o está inactivo)"],
     });
   }
-  if (await existeCursoPorId(payload.id_materia)) {
+  if (await existeCursoPorCodigo(payload.id_materia)) {
     throw makeError(409, "El registro ya existe en el sistema");
   }
 
@@ -253,7 +265,7 @@ async function crearCurso(payload) {
     .from("materia")
     .insert([
       {
-        id_materia: String(payload.id_materia).trim(),
+        codigo: String(payload.id_materia).trim(),
         usuario_ci: String(payload.usuario_ci),
         carrera_codigo: payload.carrera_codigo || null,
         nombre: payload.nombre,
@@ -326,11 +338,22 @@ async function actualizarCurso(id, payload) {
 
   if (
     payload.id_materia !== undefined &&
-    String(payload.id_materia) !== String(id)
+    String(payload.id_materia) !== String(id) &&
+    !validarCodigoMateria(payload.id_materia)
   ) {
-    throw makeError(403, "No se puede modificar este campo", {
-      campo: "id_materia",
-    });
+    throw makeError(422, "id_materia debe tener formato tipo SIS-111");
+  }
+
+  let codigoNuevo = null;
+  if (
+    payload.id_materia !== undefined &&
+    String(payload.id_materia) !== String(id) &&
+    validarCodigoMateria(payload.id_materia)
+  ) {
+    if (await existeCursoPorCodigo(payload.id_materia)) {
+      throw makeError(409, "El registro ya existe en el sistema");
+    }
+    codigoNuevo = String(payload.id_materia).trim();
   }
 
   const allowed = [
@@ -362,7 +385,11 @@ async function actualizarCurso(id, payload) {
     }
   }
 
-  if (Object.keys(updates).length === 0 && requisitosNuevos === null) {
+  if (
+    Object.keys(updates).length === 0 &&
+    requisitosNuevos === null &&
+    !codigoNuevo
+  ) {
     return { sinCambios: true, data: actual };
   }
 
@@ -454,6 +481,10 @@ async function actualizarCurso(id, payload) {
     throw makeError(422, "Datos inválidos para la actualización", {
       errores: erroresValidacion,
     });
+  }
+
+  if (codigoNuevo) {
+    updates.codigo = codigoNuevo;
   }
 
   let requisitosValidados = [];

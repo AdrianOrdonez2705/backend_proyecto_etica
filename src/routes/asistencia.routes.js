@@ -2,23 +2,29 @@ const express = require("express");
 const router = express.Router();
 
 const asistenciaController = require("../controllers/asistencia.controller");
-const { verificarAutenticacion } = require("../middlewares/auth.middleware");
+const {
+  verificarAutenticacion,
+  verificarPermisoCodigo,
+} = require("../middlewares/auth.middleware");
 
 router.post(
   "/materia/:materiaId",
   verificarAutenticacion,
+  verificarPermisoCodigo("asistencias.registrar"),
   asistenciaController.registrarAsistenciaClase,
 );
 
 router.get(
   "/materia/:materiaId",
   verificarAutenticacion,
+  verificarPermisoCodigo("asistencias.ver_materia"),
   asistenciaController.obtenerHistorialMateria,
 );
 
 router.get(
   "/mis-asistencias/:materiaId",
   verificarAutenticacion,
+  verificarPermisoCodigo("asistencias.ver_propias"),
   asistenciaController.misAsistenciasPorMateria,
 );
 

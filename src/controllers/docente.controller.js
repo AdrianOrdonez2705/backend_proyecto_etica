@@ -1,4 +1,5 @@
 const docenteService = require("../services/docente.service");
+const { esMateriaDeDocente } = require("../utils/propiedad");
 
 class DocenteController {
   async registrarDocente(req, res) {
@@ -6,9 +7,10 @@ class DocenteController {
       const camposRequeridos = [
         "ci",
         "nombre",
+        "apellido_paterno",
+        "apellido_materno",
         "correo",
         "telefono",
-        "contrasenia",
         "fecha_nac",
         "direccion",
         "experiencia",
@@ -26,7 +28,7 @@ class DocenteController {
         });
       }
 
-      const { ci, correo, telefono, fecha_nac, contrasenia } = req.body;
+      const { ci, correo, fecha_nac } = req.body;
 
       if (ci.length < 4) {
         return res.status(400).json({
@@ -42,14 +44,6 @@ class DocenteController {
           exito: false,
           mensaje: "El formato del correo electrónico no es válido",
           errores: ["Correo inválido"],
-        });
-      }
-
-      if (contrasenia.length < 6) {
-        return res.status(400).json({
-          exito: false,
-          mensaje: "La contraseña debe tener al menos 6 caracteres",
-          errores: ["Contraseña muy corta"],
         });
       }
 
@@ -181,10 +175,6 @@ class DocenteController {
 
   async editarDocente(req, res) {
     try {
-      console.log("ENTRO A editarDocente");
-      console.log("editarDocente PARAMS:", req.params);
-      console.log("editarDocente BODY:", req.body);
-
       const { ci } = req.params;
       const datosActualizar = req.body;
 
@@ -196,7 +186,7 @@ class DocenteController {
         });
       }
 
-      const camposPermitidos = ["telefono", "direccion", "contrasenia"];
+      const camposPermitidos = ["telefono", "direccion", "correo"];
       const camposEnviados = Object.keys(datosActualizar);
       const camposInvalidos = camposEnviados.filter(
         (campo) => !camposPermitidos.includes(campo),
@@ -212,15 +202,15 @@ class DocenteController {
         });
       }
 
-      if (
-        datosActualizar.contrasenia &&
-        datosActualizar.contrasenia.length < 6
-      ) {
-        return res.status(400).json({
-          exito: false,
-          mensaje: "La contraseña debe tener al menos 6 caracteres",
-          errores: ["Contraseña muy corta"],
-        });
+      if (datosActualizar.correo) {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(datosActualizar.correo)) {
+          return res.status(400).json({
+            exito: false,
+            mensaje: "El formato del correo electrónico no es válido",
+            errores: ["Correo inválido"],
+          });
+        }
       }
 
       if (datosActualizar.telefono && datosActualizar.telefono.length < 8) {
@@ -307,6 +297,14 @@ class DocenteController {
         });
       }
 
+      if (String(ci) !== String(req.usuario.ci)) {
+        return res.status(403).json({
+          exito: false,
+          mensaje: "Acceso prohibido",
+          errores: ["Solo puedes ver tus propias materias"],
+        });
+      }
+
       const materias = await docenteService.obtenerMateriasPorDocente(ci);
 
       res.json({
@@ -332,6 +330,15 @@ class DocenteController {
         return res.status(400).json({
           exito: false,
           mensaje: "El código de la materia es requerido",
+        });
+      }
+
+      const esDueno = await esMateriaDeDocente(id_materia, req.usuario.ci);
+      if (!esDueno) {
+        return res.status(403).json({
+          exito: false,
+          mensaje: "Acceso prohibido",
+          errores: ["La materia no pertenece al docente autenticado"],
         });
       }
 
@@ -365,6 +372,15 @@ class DocenteController {
         });
       }
 
+      const esDueno = await esMateriaDeDocente(id_materia, req.usuario.ci);
+      if (!esDueno) {
+        return res.status(403).json({
+          exito: false,
+          mensaje: "La materia no pertenece al docente autenticado",
+          errores: ["La materia no pertenece al docente autenticado"],
+        });
+      }
+
       const resultado = await docenteService.agregarNotasEstudiantes(
         id_materia,
         notas,
@@ -391,10 +407,6 @@ class DocenteController {
   }
   async editarNotas(req, res) {
     try {
-      console.log("ENTRO A editarNotas");
-      console.log("editarNotas BODY:", req.body);
-      console.log("editarNotas USUARIO:", req.usuario);
-
       const { id_materia, notas } = req.body;
 
       if (!id_materia || !notas || !Array.isArray(notas)) {
@@ -439,6 +451,25 @@ class DocenteController {
       res.status(500).json({
         exito: false,
         mensaje: "Error interno al editar notas",
+        errores: [error.message],
+      });
+    }
+  }
+
+  async listarOpciones(req, res) {
+    try {
+      const opciones = await docenteService.listarOpcionesDocentes();
+
+      res.json({
+        exito: true,
+        mensaje: "Docentes obtenidos exitosamente",
+        data: opciones,
+      });
+    } catch (error) {
+      console.error("Error en listarOpciones:", error);
+      res.status(500).json({
+        exito: false,
+        mensaje: "Error al obtener los docentes",
         errores: [error.message],
       });
     }
