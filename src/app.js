@@ -13,7 +13,7 @@ const {
 const app = express();
 
 const corsOrigin = (
-  process.env.VITE_API_URL || "http://localhost:5173"
+  process.env.VERCEL_API_URL || "http://localhost:5173"
 ).replace(/\/+$/, "");
 
 app.use(express.json());
