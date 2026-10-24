@@ -10,8 +10,7 @@ let clienteApiKey = null;
 function getMailEnv() {
   return {
     apiKey: process.env.BREVO_API_KEY,
-    senderEmail:
-      process.env.BREVO_SENDER_EMAIL || process.env.EMAIL_USER || "",
+    senderEmail: process.env.BREVO_SENDER_EMAIL || "",
     senderName:
       process.env.BREVO_SENDER_NAME || NOMBRE_REMITENTE_POR_DEFECTO,
     replyTo: process.env.BREVO_REPLY_TO || null,
