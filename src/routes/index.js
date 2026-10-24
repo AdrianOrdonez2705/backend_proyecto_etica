@@ -16,6 +16,7 @@ const certificateRoutes = require("./certificate.routes");
 const rolRoutes = require("./rol.routes");
 const permisoRoutes = require("./permiso.routes");
 const usuarioRoutes = require("./usuario.routes");
+const configuracionSeguridadRoutes = require("./configuracionSeguridad.routes");
 
 const router = express.Router();
 
@@ -47,6 +48,18 @@ router.post(
   authController.cambiarContrasenia,
 );
 
+router.post(
+  "/auth/cambiar-contrasenia-vencida",
+  authMiddleware.verificarTokenCambioContrasenia,
+  authController.cambiarContraseniaVencida,
+);
+
+router.get(
+  "/auth/estado-contrasenia",
+  authMiddleware.verificarAutenticacion,
+  authController.estadoContrasenia,
+);
+
 router.use("/estudiantes", estudianteRoutes);
 
 router.use("/docentes", docenteRoutes);
@@ -76,6 +89,8 @@ router.use("/carreras", carreraRoutes);
 router.use("/pagos", pagoRoutes);
 router.use("/aulas", aulaRoutes);
 router.use("/certificados", certificateRoutes);
+
+router.use("/configuracion-seguridad", configuracionSeguridadRoutes);
 
 router.get(
   "/administradores",

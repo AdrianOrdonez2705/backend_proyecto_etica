@@ -127,16 +127,36 @@ class RecuperacionController {
         });
       }
 
+      if (resultado.codigo === "CAMBIO_CONFLICTIVO") {
+        return res.status(409).json({
+          exito: false,
+          mensaje: resultado.mensaje,
+          errores: resultado.errores,
+          codigo: resultado.codigo,
+        });
+      }
+
+      if (resultado.codigo === "USUARIO_NO_ENCONTRADO") {
+        return res.status(404).json({
+          exito: false,
+          mensaje: resultado.mensaje,
+          errores: resultado.errores,
+          codigo: resultado.codigo,
+        });
+      }
+
       if (
         resultado.mensaje === "Error de validación" ||
         resultado.mensaje === "Enlace inválido o expirado" ||
         resultado.mensaje === "Error al restablecer la contraseña"
       ) {
-        return res.status(400).json({
+        const cuerpo = {
           exito: false,
           mensaje: resultado.mensaje,
           errores: resultado.errores,
-        });
+        };
+        if (resultado.codigo) cuerpo.codigo = resultado.codigo;
+        return res.status(400).json(cuerpo);
       }
 
       return res.status(500).json({

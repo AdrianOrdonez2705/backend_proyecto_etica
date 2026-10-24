@@ -124,6 +124,7 @@ async function verificarCodigo(desafioId, codigo) {
       experiencia,
       estado,
       rol_id_rol,
+      contrasenia_actualizada_en,
       rol:rol_id_rol (
         id_rol,
         rol

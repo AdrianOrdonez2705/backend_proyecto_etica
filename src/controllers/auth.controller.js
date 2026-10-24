@@ -197,10 +197,15 @@ class AuthController {
         return res.status(200).json({
           exito: true,
           mensaje: resultado.mensaje,
+          data: resultado.data,
         });
       } else {
         let estado = 401;
-        if (
+        if (resultado.codigo === "CAMBIO_CONFLICTIVO") {
+          estado = 409;
+        } else if (resultado.codigo === "USUARIO_NO_ENCONTRADO") {
+          estado = 404;
+        } else if (
           resultado.mensaje === "Error de conectividad con la base de datos"
         ) {
           estado = 503;
@@ -209,14 +214,110 @@ class AuthController {
         } else if (resultado.mensaje === "Error de validación") {
           estado = 400;
         }
-        return res.status(estado).json({
+
+        const cuerpo = {
           exito: false,
           mensaje: resultado.mensaje,
           errores: resultado.errores,
-        });
+        };
+        if (resultado.codigo) cuerpo.codigo = resultado.codigo;
+
+        return res.status(estado).json(cuerpo);
       }
     } catch (error) {
       console.error("Error en controlador cambiarContrasenia:", error);
+      return res.status(500).json({
+        exito: false,
+        mensaje: "Error interno del servidor",
+        errores: ["Ocurrió un error inesperado"],
+      });
+    }
+  }
+
+  async cambiarContraseniaVencida(req, res) {
+    try {
+      const { nueva } = req.body;
+
+      if (!nueva) {
+        return res.status(400).json({
+          exito: false,
+          mensaje: "Error de validación",
+          errores: ["La nueva contraseña es requerida"],
+        });
+      }
+
+      const resultado = await authService.cambiarContraseniaVencida(
+        req.usuario.ci,
+        nueva,
+        req.usuario.pwd_ts,
+      );
+
+      if (resultado.exito) {
+        return res.status(200).json({
+          exito: true,
+          mensaje: resultado.mensaje,
+          data: resultado.data,
+        });
+      }
+
+      let estado = 400;
+      if (
+        resultado.codigo === "CONTRASENIA_YA_ACTUALIZADA" ||
+        resultado.codigo === "CAMBIO_CONFLICTIVO"
+      ) {
+        estado = 409;
+      } else if (resultado.codigo === "USUARIO_NO_ENCONTRADO") {
+        estado = 404;
+      } else if (resultado.codigo === "USUARIO_SIN_ROL") {
+        estado = 500;
+      } else if (
+        resultado.mensaje === "Error de conectividad con la base de datos"
+      ) {
+        estado = 503;
+      } else if (
+        resultado.mensaje === "Error de base de datos" ||
+        resultado.mensaje === "Error interno del servidor"
+      ) {
+        estado = 500;
+      }
+
+      const cuerpo = {
+        exito: false,
+        mensaje: resultado.mensaje,
+        errores: resultado.errores,
+      };
+      if (resultado.codigo) cuerpo.codigo = resultado.codigo;
+
+      return res.status(estado).json(cuerpo);
+    } catch (error) {
+      console.error("Error en controlador cambiarContraseniaVencida:", error);
+      return res.status(500).json({
+        exito: false,
+        mensaje: "Error interno del servidor",
+        errores: ["Ocurrió un error inesperado"],
+      });
+    }
+  }
+
+  async estadoContrasenia(req, res) {
+    try {
+      const resultado = await authService.estadoContrasenia(req.usuario.ci);
+
+      if (resultado.exito) {
+        return res.status(200).json({
+          exito: true,
+          mensaje: resultado.mensaje,
+          data: resultado.data,
+        });
+      }
+
+      return res.status(404).json({
+        exito: false,
+        mensaje: resultado.mensaje,
+        errores: resultado.errores,
+      });
+    } catch (error) {
+      console.error("Error en controlador estadoContrasenia:", error);
       return res.status(500).json({
         exito: false,
         mensaje: "Error interno del servidor",
