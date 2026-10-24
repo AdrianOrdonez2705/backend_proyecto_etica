@@ -12,10 +12,14 @@ const {
 
 const app = express();
 
+const corsOrigin = (
+  process.env.VITE_API_URL || "http://localhost:5173"
+).replace(/\/+$/, "");
+
 app.use(express.json());
 app.use(
   cors({
-    origin: "http://localhost:5173",
+    origin: corsOrigin,
     credentials: true,
   }),
 );
