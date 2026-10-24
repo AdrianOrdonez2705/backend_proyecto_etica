@@ -6,6 +6,8 @@ const Usuario = require("../models/Usuario");
 const permisoService = require("./permiso.service");
 const mfaService = require("./mfa.service");
 const Mfa = require("../utils/mfa");
+const { respuestaFalloDb } = require("../utils/dbErrors");
+const intentosLogin = require("./loginAttempt.service");
 
 const SELECT_USUARIO_SESION = `
   ci,
@@ -27,116 +29,54 @@ const SELECT_USUARIO_SESION = `
   )
 `;
 
-const CODIGOS_CONECTIVIDAD = [
-  "ECONNREFUSED",
-  "ENOTFOUND",
-  "ETIMEDOUT",
-  "EAI_AGAIN",
-  "ECONNRESET",
-  "EPIPE",
-  "CERT_HAS_EXPIRED",
-  "CERT_NOT_YET_VALID",
-  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-  "DEPTH_ZERO_SELF_SIGNED_CERT",
-  "SELF_SIGNED_CERT_IN_CHAIN",
-  "ERR_TLS_CERT_ALTNAME_INVALID",
-];
-
-function recolectarTexto(error, profundidad) {
-  if (!error || profundidad <= 0) return "";
-  let texto = "";
-  if (typeof error === "string") return error + " ";
-  if (error.message) texto += String(error.message) + " ";
-  if (error.code) texto += String(error.code) + " ";
-  if (error.details) texto += String(error.details) + " ";
-  if (error.hint) texto += String(error.hint) + " ";
-  if (error.cause) texto += recolectarTexto(error.cause, profundidad - 1);
-  if (error.error && typeof error.error === "object") {
-    texto += recolectarTexto(error.error, profundidad - 1);
-  }
-  return texto;
-}
-
-function recolectarCodigos(error, profundidad) {
-  const codigos = [];
-  let actual = error;
-  let nivel = profundidad;
-  while (actual && nivel > 0) {
-    if (actual.code) codigos.push(String(actual.code));
-    actual = actual.cause;
-    nivel -= 1;
-  }
-  return codigos;
-}
-
-function esErrorConectividad(error) {
-  if (!error) return false;
-  const codigos = recolectarCodigos(error, 5);
-  if (codigos.some((codigo) => CODIGOS_CONECTIVIDAD.includes(codigo))) {
-    return true;
-  }
-  const texto = recolectarTexto(error, 5);
-  return /certificate has expired|certificate not yet valid|fetch failed|unable to verify|self.signed|connrefused|enotfound|etimedout|eai_again|network error|failed to fetch|econnreset|socket hang up/i.test(
-    texto,
-  );
-}
-
-function esErrorPostgrest(error) {
-  const codigos = recolectarCodigos(error, 5);
-  return codigos.some(
-    (codigo) => codigo.indexOf("PGRST") === 0 || /^42/.test(codigo),
-  );
-}
-
-function codigoDiagnostico(error) {
-  const codigos = recolectarCodigos(error, 5);
-  const red = codigos.find((codigo) =>
-    CODIGOS_CONECTIVIDAD.includes(codigo),
-  );
-  if (red) return red;
-  if (codigos.length > 0) return codigos[0];
-  const texto = recolectarTexto(error, 5);
-  const incrustado = texto.match(
-    /\b(CERT_HAS_EXPIRED|CERT_NOT_YET_VALID|UNABLE_TO_VERIFY_LEAF_SIGNATURE|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|ERR_TLS_CERT_ALTNAME_INVALID|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ECONNRESET|EPIPE|42501|42P01|PGRST\d+)\b/,
-  );
-  if (incrustado) return incrustado[1];
-  return "DESCONOCIDO";
-}
-
-function respuestaConectividad(error) {
+function respuestaCuentaBloqueada(estado) {
   return {
     exito: false,
+    mensaje: "Demasiados intentos fallidos",
     errores: [
-      "No se pudo conectar con la base de datos (" +
-        codigoDiagnostico(error) +
-        "). Revisa la hora del sistema y SUPABASE_URL.",
+      "La cuenta está bloqueada temporalmente por demasiados intentos fallidos.",
     ],
-    mensaje: "Error de conectividad con la base de datos",
+    codigo: "CUENTA_BLOQUEADA",
+    data: {
+      bloqueado: true,
+      bloqueado_hasta: estado.bloqueado_hasta || null,
+      retry_after_segundos: estado.retry_after_segundos || 0,
+      intentos_restantes: 0,
+    },
   };
 }
 
-function respuestaBaseDatos(error) {
-  const texto = recolectarTexto(error, 3).trim().slice(0, 300);
+function respuestaIPBloqueada(estado) {
   return {
     exito: false,
+    mensaje: "Demasiados intentos desde esta red",
     errores: [
-      "La base de datos rechazó la consulta (" +
-        codigoDiagnostico(error) +
-        "): " +
-        texto,
+      "Se alcanzó el límite de intentos desde esta dirección IP. Espera unos minutos.",
     ],
-    mensaje: "Error de base de datos",
+    codigo: "IP_BLOQUEADA",
+    data: {
+      bloqueado: true,
+      retry_after_segundos: estado.retry_after_segundos || 900,
+      intentos_restantes: 0,
+    },
   };
 }
 
-function respuestaFalloDb(error) {
-  if (esErrorPostgrest(error)) {
-    return respuestaBaseDatos(error);
+function respuestaIntentoFallido(resultado) {
+  if (resultado && resultado.bloqueado) {
+    return respuestaCuentaBloqueada(resultado);
   }
-  if (esErrorConectividad(error)) {
-    return respuestaConectividad(error);
-  }
-  return null;
+  return {
+    exito: false,
+    mensaje: "Autenticación fallida",
+    errores: ["Credenciales inválidas"],
+    data: {
+      intentos_restantes:
+        typeof resultado?.intentos_restantes === "number"
+          ? resultado.intentos_restantes
+          : null,
+    },
+  };
 }
 
 class AuthService {
@@ -184,7 +124,7 @@ class AuthService {
     };
   }
 
-  async login(identificador, password) {
+  async login(identificador, password, ip = "desconocida") {
     try {
       if (!identificador || !password) {
         return {
@@ -194,15 +134,33 @@ class AuthService {
         };
       }
 
+      intentosLogin
+        .purgarAntiguos()
+        .catch((e) => console.error("Purga de intentos:", e));
+
+      const ipEstado = await intentosLogin.ipBloqueada(ip);
+      if (ipEstado.bloqueado) {
+        return respuestaIPBloqueada(ipEstado);
+      }
+
       const usuario = await this.buscarPorIdentificador(identificador);
+      const loginKey = intentosLogin.normalizarLoginId(
+        usuario ? usuario.login_id : identificador,
+      );
+
+      const bloqueo = await intentosLogin.estadoBloqueo(loginKey, ip);
+      if (bloqueo.bloqueado) {
+        return respuestaCuentaBloqueada(bloqueo);
+      }
 
       if (!usuario || usuario.estado === false) {
-        await this.registrarIntento(identificador, false, "Usuario no válido");
-        return {
-          exito: false,
-          errores: ["Credenciales inválidas"],
-          mensaje: "Autenticación fallida",
-        };
+        const resultado = await intentosLogin.registrarFallo({
+          loginId: loginKey,
+          usuarioCi: usuario ? usuario.ci : null,
+          ip,
+          motivo: "Usuario no válido",
+        });
+        return respuestaIntentoFallido(resultado);
       }
 
       const passwordValida = await EncryptUtils.comparePassword(
@@ -211,47 +169,43 @@ class AuthService {
       );
 
       if (!passwordValida) {
-        await this.registrarIntento(
-          usuario.login_id,
-          false,
-          "Contraseña incorrecta",
-        );
-        return {
-          exito: false,
-          errores: ["Credenciales inválidas"],
-          mensaje: "Autenticación fallida",
-        };
+        const resultado = await intentosLogin.registrarFallo({
+          loginId: loginKey,
+          usuarioCi: usuario.ci,
+          ip,
+          motivo: "Contraseña incorrecta",
+        });
+        return respuestaIntentoFallido(resultado);
       }
 
       if (!usuario.rol) {
-        return {
-          exito: false,
-          errores: ["Error en la configuración del usuario"],
-          mensaje: "Autenticación fallida",
-        };
+        const resultado = await intentosLogin.registrarFallo({
+          loginId: loginKey,
+          usuarioCi: usuario.ci,
+          ip,
+          motivo: "Usuario sin rol configurado",
+        });
+        return respuestaIntentoFallido(resultado);
       }
+
+      await intentosLogin.registrarExito({
+        loginId: loginKey,
+        usuarioCi: usuario.ci,
+        ip,
+        motivo: "Credenciales válidas, MFA pendiente",
+      });
 
       let desafio;
       try {
         desafio = await mfaService.crearDesafio(usuario);
       } catch (errorEnvio) {
-        await this.registrarIntento(
-          usuario.login_id,
-          false,
-          "Fallo el envío del código",
-        );
+        console.error("No se pudo enviar el código de verificación:", errorEnvio);
         return {
           exito: false,
           errores: ["Servicio de correo no disponible"],
           mensaje: "No se pudo enviar el código de verificación",
         };
       }
-
-      await this.registrarIntento(
-        usuario.login_id,
-        true,
-        "Credenciales válidas, código enviado",
-      );
 
       return {
         exito: true,
@@ -264,7 +218,6 @@ class AuthService {
       };
     } catch (error) {
       console.error("Error inesperado en login:", error);
-      await this.registrarIntento(identificador, false, error.message);
 
       const falloDb = respuestaFalloDb(error);
       if (falloDb) {
@@ -279,7 +232,7 @@ class AuthService {
     }
   }
 
-  async verificarDesafio(desafioId, codigo) {
+  async verificarDesafio(desafioId, codigo, ip = "desconocida") {
     try {
       const usuario = await mfaService.verificarCodigo(desafioId, codigo);
 
@@ -308,11 +261,19 @@ class AuthService {
         permisos,
       });
 
-      await this.registrarIntento(
-        usuario.login_id,
-        true,
-        "MFA verificado, login exitoso",
-      );
+      await intentosLogin
+        .registrarExito({
+          loginId: usuario.login_id,
+          usuarioCi: usuario.ci,
+          ip,
+          motivo: "MFA verificado, login exitoso",
+        })
+        .catch((errorIntento) => {
+          console.error(
+            "No se pudo registrar el login exitoso:",
+            errorIntento,
+          );
+        });
 
       return {
         exito: true,
@@ -447,17 +408,6 @@ class AuthService {
         errores: ["Error interno del servidor"],
         mensaje: "Error al procesar la solicitud",
       };
-    }
-  }
-
-  async registrarIntento(identificador, exitoso, detalle = "") {
-    try {
-      console.log(`[LOGIN] ${new Date().toISOString()}`);
-      console.log(`  Usuario: ${identificador}`);
-      console.log(`  Exitoso: ${exitoso ? "SÍ" : "NO"}`);
-      if (detalle) console.log(`  Detalle: ${detalle}`);
-    } catch (error) {
-      console.error("Error al registrar intento:", error);
     }
   }
 

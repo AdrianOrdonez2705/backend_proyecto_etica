@@ -1,4 +1,5 @@
 const authService = require("../services/auth.service");
+const { obtenerIpCliente } = require("../utils/ip");
 
 class AuthController {
   async login(req, res) {
@@ -14,7 +15,8 @@ class AuthController {
         });
       }
 
-      const resultado = await authService.login(identificador, password);
+      const ip = obtenerIpCliente(req);
+      const resultado = await authService.login(identificador, password, ip);
 
       if (resultado.exito) {
         return res.status(200).json({
@@ -25,6 +27,12 @@ class AuthController {
       } else {
         let estado = 401;
         if (
+          resultado.codigo === "CUENTA_BLOQUEADA" ||
+          resultado.codigo === "IP_BLOQUEADA" ||
+          resultado.mensaje === "Demasiados intentos fallidos"
+        ) {
+          estado = 429;
+        } else if (
           resultado.mensaje ===
             "No se pudo enviar el código de verificación" ||
           resultado.mensaje === "Error de conectividad con la base de datos"
@@ -33,11 +41,23 @@ class AuthController {
         } else if (resultado.mensaje === "Error de base de datos") {
           estado = 500;
         }
-        return res.status(estado).json({
+
+        const cuerpo = {
           exito: false,
           mensaje: resultado.mensaje,
           errores: resultado.errores,
-        });
+        };
+        if (resultado.codigo) cuerpo.codigo = resultado.codigo;
+        if (resultado.data) cuerpo.data = resultado.data;
+
+        if (
+          estado === 429 &&
+          resultado.data?.retry_after_segundos
+        ) {
+          res.set("Retry-After", String(resultado.data.retry_after_segundos));
+        }
+
+        return res.status(estado).json(cuerpo);
       }
     } catch (error) {
       console.error("Error en controlador login:", error);
@@ -61,9 +81,11 @@ class AuthController {
         });
       }
 
+      const ip = obtenerIpCliente(req);
       const resultado = await authService.verificarDesafio(
         desafio_id,
         codigo,
+        ip,
       );
 
       if (resultado.exito) {
@@ -81,11 +103,16 @@ class AuthController {
         } else if (resultado.mensaje === "Error de base de datos") {
           estado = 500;
         }
-        return res.status(estado).json({
+
+        const cuerpo = {
           exito: false,
           mensaje: resultado.mensaje,
           errores: resultado.errores,
-        });
+        };
+        if (resultado.codigo) cuerpo.codigo = resultado.codigo;
+        if (resultado.data) cuerpo.data = resultado.data;
+
+        return res.status(estado).json(cuerpo);
       }
     } catch (error) {
       console.error("Error en controlador verificarCodigo:", error);

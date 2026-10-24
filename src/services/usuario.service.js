@@ -4,6 +4,7 @@ const LoginId = require("../utils/loginId");
 const PasswordUtils = require("../utils/password");
 const Usuario = require("../models/Usuario");
 const permisoService = require("./permiso.service");
+const intentosLogin = require("./loginAttempt.service");
 
 const SELECT_USUARIO_LISTA = `
   ci,
@@ -39,6 +40,39 @@ async function existeLoginId(loginId) {
 
   if (error) throw error;
   return !!data;
+}
+
+async function marcarBloqueados(usuarios) {
+  const lista = Array.isArray(usuarios) ? usuarios : [];
+  const base = lista.map((usuario) => ({
+    ...usuario,
+    bloqueado: false,
+    bloqueado_hasta: null,
+    intentos_fallidos: 0,
+  }));
+
+  try {
+    const mapa = await intentosLogin.mapaBloqueosActivos(
+      base.map((usuario) => usuario.login_id),
+    );
+
+    return base.map((usuario) => {
+      const fila = mapa.get(
+        intentosLogin.normalizarLoginId(usuario.login_id),
+      );
+      if (!fila) return usuario;
+
+      return {
+        ...usuario,
+        bloqueado: true,
+        bloqueado_hasta: fila.bloqueado_hasta || null,
+        intentos_fallidos: fila.intentos || 0,
+      };
+    });
+  } catch (error) {
+    console.error("No se pudo consultar el estado de bloqueo:", error);
+    return base;
+  }
 }
 
 async function crearUsuario(datos) {
@@ -146,7 +180,7 @@ async function listarUsuarios() {
     .order("nombre", { ascending: true });
 
   if (error) throw error;
-  return data;
+  return marcarBloqueados(data || []);
 }
 
 async function obtenerUsuario(ci) {
@@ -161,7 +195,7 @@ async function obtenerUsuario(ci) {
   if (!data) {
     throw errorConEstado(404, "Usuario no encontrado");
   }
-  return data;
+  return (await marcarBloqueados([data]))[0];
 }
 
 async function editarUsuario(ci, body) {
@@ -209,7 +243,7 @@ async function editarUsuario(ci, body) {
     .single();
 
   if (error) throw error;
-  return data;
+  return (await marcarBloqueados([data]))[0];
 }
 
 async function eliminarUsuario(ci) {
@@ -295,6 +329,34 @@ async function permisosDeUsuario(ci) {
   return permisoService.permisosDeUsuario(ci);
 }
 
+async function desbloquearUsuario(ci, adminCi, ip) {
+  const usuario = await obtenerUsuario(ci);
+  const eliminados = await intentosLogin.limpiarBloqueos(usuario.login_id);
+
+  try {
+    const { error } = await supabase.from("intento_login").insert([
+      {
+        identificador: intentosLogin.normalizarLoginId(usuario.login_id),
+        usuario_ci: String(usuario.ci),
+        ip,
+        exitoso: true,
+        motivo: `Desbloqueo administrativo por ${adminCi}`,
+      },
+    ]);
+    if (error) {
+      console.error("No se pudo registrar el desbloqueo:", error);
+    }
+  } catch (error) {
+    console.error("No se pudo registrar el desbloqueo:", error);
+  }
+
+  return {
+    ci: usuario.ci,
+    login_id: usuario.login_id,
+    bloqueos_eliminados: eliminados,
+  };
+}
+
 module.exports = {
   crearUsuario,
   listarUsuarios,
@@ -303,4 +365,5 @@ module.exports = {
   eliminarUsuario,
   verAcademico,
   permisosDeUsuario,
+  desbloquearUsuario,
 };

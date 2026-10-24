@@ -36,6 +36,13 @@ router.get(
   usuarioController.obtenerUsuario,
 );
 
+router.post(
+  "/:ci/desbloquear",
+  verificarAutenticacion,
+  verificarPermisoCodigo("usuarios.desbloquear"),
+  usuarioController.desbloquearUsuario,
+);
+
 router.put(
   "/:ci",
   verificarAutenticacion,
