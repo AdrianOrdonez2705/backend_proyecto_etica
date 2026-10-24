@@ -1,4 +1,5 @@
 const usuarioService = require("../services/usuario.service");
+const { obtenerIpCliente } = require("../utils/ip");
 
 function responderError(res, error) {
   if (error.status === 400) {
@@ -119,6 +120,23 @@ async function verAcademico(req, res) {
   }
 }
 
+async function desbloquearUsuario(req, res) {
+  try {
+    const resultado = await usuarioService.desbloquearUsuario(
+      req.params.ci,
+      req.usuario.ci,
+      obtenerIpCliente(req),
+    );
+    return res.json({
+      exito: true,
+      mensaje: "Usuario desbloqueado exitosamente",
+      data: resultado,
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+}
+
 module.exports = {
   crearUsuario,
   listarUsuarios,
@@ -126,4 +144,5 @@ module.exports = {
   editarUsuario,
   eliminarUsuario,
   verAcademico,
+  desbloquearUsuario,
 };

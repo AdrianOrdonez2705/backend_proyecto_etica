@@ -10,6 +10,7 @@ const inscripcionRoutes = require("./inscripcion.routes");
 const pagoRoutes = require("./pago.routes");
 const asistenciaRoutes = require("./asistencia.routes");
 const authController = require("../controllers/auth.controller");
+const recuperacionController = require("../controllers/recuperacion.controller");
 const authMiddleware = require("../middlewares/auth.middleware");
 const certificateRoutes = require("./certificate.routes");
 const rolRoutes = require("./rol.routes");
@@ -23,6 +24,18 @@ router.post("/auth/verificar-codigo", authController.verificarCodigo);
 router.post("/auth/reenviar-codigo", authController.reenviarCodigo);
 router.post("/auth/logout", authController.logout);
 router.get("/auth/verificar", authController.verificarToken);
+router.post(
+  "/auth/recuperar-contrasenia",
+  recuperacionController.solicitar,
+);
+router.get(
+  "/auth/recuperar-contrasenia/verificar",
+  recuperacionController.verificarToken,
+);
+router.post(
+  "/auth/restablecer-contrasenia",
+  recuperacionController.restablecer,
+);
 router.get(
   "/auth/permisos",
   authMiddleware.verificarAutenticacion,

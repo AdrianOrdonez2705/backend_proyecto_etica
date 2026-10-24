@@ -12,6 +12,8 @@ const {
 
 const app = express();
 
+app.set("trust proxy", process.env.TRUST_PROXY === "false" ? false : 1);
+
 const corsOrigin = (
   process.env.VERCEL_API_URL || "http://localhost:5173"
 ).replace(/\/+$/, "");
