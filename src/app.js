@@ -1,6 +1,8 @@
+const path = require("path");
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
+require("dotenv").config({ path: path.resolve(__dirname, ".env") });
 
 const routes = require("./routes/index");
 const { errorMiddleware } = require("./middlewares/error.middleware");
@@ -28,7 +30,7 @@ app.use("/api", routes);
 
 app.use(errorMiddleware);
 
-const { enviarCorreo } = require("./utils/mailer");
+const { enviarCorreo } = require("./utils/brevoMailer");
 const {
   verificarAutenticacion,
   verificarPermisoCodigo,
@@ -40,18 +42,52 @@ app.get(
   verificarPermisoCodigo("usuarios.listar"),
   async (req, res) => {
     try {
+      const fecha = new Date().toISOString();
+
       const info = await enviarCorreo({
         to: "fabriadri2705@gmail.com",
-        subject: "Test simple",
-        text: "Sin puppeteer",
-        pdfBuffer: Buffer.from("test"),
-        filename: "test.pdf",
+        subject: "Prueba de correo con Brevo + Puppeteer",
+        text: "Correo de prueba enviado con la API de Brevo.",
+        html: `
+          <div style="font-family: Arial, sans-serif; color: #222;">
+            <h2 style="color: #1a7a8a;">Six Seven Academy</h2>
+            <p>Este es un correo de prueba enviado con la API de Brevo.</p>
+            <p>El PDF adjunto fue generado con Puppeteer.</p>
+            <p style="color: #666; font-size: 12px;">Fecha: ${fecha}</p>
+          </div>
+        `,
+        pdfHtml: `
+          <!doctype html>
+          <html lang="es">
+            <head>
+              <meta charset="utf-8" />
+              <style>
+                body { font-family: Arial, sans-serif; padding: 32px; color: #111; }
+                h1 { color: #1a7a8a; }
+              </style>
+            </head>
+            <body>
+              <h1>Prueba de PDF</h1>
+              <p>Este PDF fue generado con Puppeteer y adjuntado mediante Brevo.</p>
+              <p>Fecha: ${fecha}</p>
+            </body>
+          </html>
+        `,
+        filename: "prueba-brevo-puppeteer.pdf",
       });
 
-      res.send("Correo OK");
+      return res.status(200).json({
+        success: true,
+        message: "Correo de prueba enviado con Brevo",
+        messageId: info.messageId,
+        accepted: info.accepted,
+      });
     } catch (err) {
-      console.error("ERROR MAIL:", err.message);
-      res.status(500).send(err.message);
+      console.error("ERROR MAIL:", err);
+      return res.status(err.status || 500).json({
+        success: false,
+        message: err.message,
+      });
     }
   },
 );

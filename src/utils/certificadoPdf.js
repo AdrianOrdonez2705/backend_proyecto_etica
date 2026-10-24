@@ -1,6 +1,6 @@
-﻿const puppeteer = require("puppeteer");
-const fs = require("fs");
+﻿const fs = require("fs");
 const path = require("path");
+const { generarPdfDesdeHtml } = require("./pdfGenerator");
 
 function escapeHtml(str = "") {
   return String(str)
@@ -253,39 +253,22 @@ async function generarCertificadoPDFBuffer({
   curso,
   fecha_emision,
 }) {
-  const browser = await puppeteer.launch({
-    headless: "new",
-    args: ["--no-sandbox", "--disable-setuid-sandbox"],
+  const html = plantillaCertificadoHTML({
+    estudiante,
+    curso,
+    fecha_emision,
   });
 
-  try {
-    const page = await browser.newPage();
-
-    const html = plantillaCertificadoHTML({
-      estudiante,
-      curso,
-      fecha_emision,
-    });
-
-    await page.setContent(html, {
-      waitUntil: "networkidle0",
-    });
-
-    const pdfBuffer = await page.pdf({
-      format: "A4",
-      printBackground: true,
-      margin: {
-        top: "10mm",
-        right: "10mm",
-        bottom: "10mm",
-        left: "10mm",
-      },
-    });
-
-    return pdfBuffer;
-  } finally {
-    await browser.close();
-  }
+  return generarPdfDesdeHtml(html, {
+    format: "A4",
+    printBackground: true,
+    margin: {
+      top: "10mm",
+      right: "10mm",
+      bottom: "10mm",
+      left: "10mm",
+    },
+  });
 }
 
 module.exports = { generarCertificadoPDFBuffer };

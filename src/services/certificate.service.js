@@ -1,5 +1,8 @@
 const { generarCertificadoPDFBuffer } = require("../utils/certificadoPdf");
-const { enviarCorreo, verificarConfig } = require("../utils/mailer");
+const {
+  enviarCorreo,
+  verificarConfig,
+} = require("../utils/brevoMailer");
 const { hoyISO } = require("./inscripcion.service");
 
 function mailConfigurado() {
@@ -34,7 +37,7 @@ async function emitirCertificadosCurso(idMateria, estudiantes) {
       status.pdf_generado = true;
 
       if (!configMail) {
-        status.error = "EMAIL_USER / EMAIL_PASS no configurado";
+        status.error = "BREVO_API_KEY / BREVO_SENDER_EMAIL no configurado";
         resultados.push(status);
         continue;
       }

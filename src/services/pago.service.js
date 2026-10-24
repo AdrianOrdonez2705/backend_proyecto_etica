@@ -1,7 +1,10 @@
 const supabase = require("../config/supabase");
 
 const { generarFacturaPDFBuffer } = require("../utils/facturaPdf");
-const { enviarCorreo } = require("../utils/mailer");
+const {
+  enviarCorreo,
+  estaConfigurado,
+} = require("../utils/brevoMailer");
 
 function makeError(status, message, data = null) {
   const err = new Error(message);
@@ -27,7 +30,7 @@ function horaISO() {
 }
 
 function mailConfigurado() {
-  return !!(process.env.EMAIL_USER && process.env.EMAIL_PASS);
+  return estaConfigurado();
 }
 
 async function obtenerInscripcionDelEstudiante(ci, idInscripcion) {
@@ -286,7 +289,7 @@ async function pagarInscripcion(ci, idInscripcion, payload) {
       envio = {
         enviado: false,
         simulado: true,
-        detalle: "EMAIL_USER / EMAIL_PASS no configurado",
+        detalle: "BREVO_API_KEY / BREVO_SENDER_EMAIL no configurado",
       };
     } else {
       const info = await enviarCorreo({
