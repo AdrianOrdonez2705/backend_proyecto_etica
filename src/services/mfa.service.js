@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 const supabase = require("../config/supabase");
 const Mfa = require("../utils/mfa");
-const { enviarCorreo } = require("../utils/mailer");
+const { enviarCorreo } = require("../utils/brevoMailer");
 
 function errorConEstado(status, mensaje) {
   const err = new Error(mensaje);

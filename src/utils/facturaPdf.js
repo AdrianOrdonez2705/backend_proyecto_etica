@@ -1,6 +1,6 @@
-const puppeteer = require("puppeteer");
 const fs = require("fs");
 const path = require("path");
+const { generarPdfDesdeHtml } = require("./pdfGenerator");
 
 function escapeHtml(str = "") {
   return String(str)
@@ -121,26 +121,13 @@ function plantillaFacturaHTML({ factura, pago, datosFactura, items }) {
 }
 
 async function generarFacturaPDFBuffer({ factura, pago, datosFactura, items }) {
-  const browser = await puppeteer.launch({
-    headless: "new",
-    args: ["--no-sandbox", "--disable-setuid-sandbox"],
+  const html = plantillaFacturaHTML({ factura, pago, datosFactura, items });
+
+  return generarPdfDesdeHtml(html, {
+    format: "A4",
+    printBackground: true,
+    margin: { top: "12mm", right: "12mm", bottom: "12mm", left: "12mm" },
   });
-
-  try {
-    const page = await browser.newPage();
-    const html = plantillaFacturaHTML({ factura, pago, datosFactura, items });
-    await page.setContent(html, { waitUntil: "networkidle0" });
-
-    const pdfBuffer = await page.pdf({
-      format: "A4",
-      printBackground: true,
-      margin: { top: "12mm", right: "12mm", bottom: "12mm", left: "12mm" },
-    });
-
-    return pdfBuffer;
-  } finally {
-    await browser.close();
-  }
 }
 
 module.exports = { generarFacturaPDFBuffer };
