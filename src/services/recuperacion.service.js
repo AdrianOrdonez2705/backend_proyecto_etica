@@ -3,6 +3,7 @@ const supabase = require("../config/supabase");
 const EncryptUtils = require("../utils/encrypt");
 const PasswordUtils = require("../utils/password");
 const intentosLogin = require("./loginAttempt.service");
+const seguridadService = require("./seguridad.service");
 const { enviarCorreo } = require("../utils/brevoMailer");
 
 const TOKEN_EXPIRA_MIN = 30;
@@ -206,15 +207,24 @@ async function restablecer(token, nueva, ip) {
     };
   }
 
-  const esMisma = await EncryptUtils.comparePassword(
-    nueva,
+  const config = await seguridadService.obtenerConfiguracion();
+
+  const historial = await seguridadService.validarHistorial(
+    usuario.ci,
     usuario.contrasenia,
+    nueva,
+    config.historial_contrasenias,
   );
-  if (esMisma) {
+
+  if (historial.reutilizada) {
     return {
       exito: false,
       mensaje: "Error de validación",
-      errores: ["La nueva contraseña debe ser diferente a la actual"],
+      errores: [
+        historial.esActual
+          ? "La nueva contraseña debe ser diferente a la actual"
+          : `No puedes reutilizar una de tus últimas ${config.historial_contrasenias} contraseñas`,
+      ],
     };
   }
 
@@ -235,18 +245,24 @@ async function restablecer(token, nueva, ip) {
   }
 
   const hash = await EncryptUtils.hashPassword(nueva);
-  const { data: actualizados, error: errorUpdate } = await supabase
-    .from("usuario")
-    .update({ contrasenia: hash })
-    .eq("ci", String(usuario.ci))
-    .select("ci");
 
-  if (errorUpdate) throw errorUpdate;
-  if (!actualizados || actualizados.length === 0) {
+  const cambio = await seguridadService.registrarCambio(
+    usuario.ci,
+    usuario.contrasenia,
+    hash,
+    config.historial_contrasenias,
+  );
+
+  if (!cambio.exito) {
     return {
       exito: false,
+      codigo: cambio.codigo,
       mensaje: "Error al restablecer la contraseña",
-      errores: ["No se pudo actualizar la contraseña"],
+      errores: [
+        cambio.codigo === "CAMBIO_CONFLICTIVO"
+          ? "La contraseña cambió mientras procesábamos la solicitud. Solicita un nuevo enlace."
+          : cambio.mensaje,
+      ],
     };
   }
 

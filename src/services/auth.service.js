@@ -8,6 +8,7 @@ const mfaService = require("./mfa.service");
 const Mfa = require("../utils/mfa");
 const { respuestaFalloDb } = require("../utils/dbErrors");
 const intentosLogin = require("./loginAttempt.service");
+const seguridadService = require("./seguridad.service");
 
 const SELECT_USUARIO_SESION = `
   ci,
@@ -18,6 +19,7 @@ const SELECT_USUARIO_SESION = `
   correo,
   telefono,
   contrasenia,
+  contrasenia_actualizada_en,
   fecha_nac,
   direccion,
   experiencia,
@@ -244,6 +246,57 @@ class AuthService {
         };
       }
 
+      const config = await seguridadService.obtenerConfiguracion();
+      const vencida = seguridadService.estaVencida(
+        usuario.contrasenia_actualizada_en,
+        config.dias_vida_contrasenia,
+      );
+
+      if (vencida) {
+        const token = JwtUtils.generarTokenCambioContrasenia({
+          ci: usuario.ci,
+          correo: usuario.correo,
+          nombre: usuario.nombre,
+          rol: {
+            id: usuario.rol.id_rol,
+            nombre: usuario.rol.rol,
+          },
+          contrasenia_actualizada_en: usuario.contrasenia_actualizada_en,
+        });
+
+        await intentosLogin
+          .registrarExito({
+            loginId: usuario.login_id,
+            usuarioCi: usuario.ci,
+            ip,
+            motivo: "MFA verificado, contraseña vencida",
+          })
+          .catch((errorIntento) => {
+            console.error(
+              "No se pudo registrar el login exitoso:",
+              errorIntento,
+            );
+          });
+
+        return {
+          exito: true,
+          mensaje: "Tu contraseña venció. Debes cambiarla para continuar.",
+          data: {
+            requiere_cambio_contrasenia: true,
+            token,
+            expira_en: "10 minutos",
+            dias_vida_contrasenia: config.dias_vida_contrasenia,
+            contrasenia_actualizada_en: usuario.contrasenia_actualizada_en,
+            usuario: {
+              ci: usuario.ci,
+              login_id: usuario.login_id,
+              nombre_completo: Usuario.nombreCompleto(usuario),
+              correo: usuario.correo,
+            },
+          },
+        };
+      }
+
       const permisos = await permisoService.permisosDeRol(
         usuario.rol_id_rol,
       );
@@ -384,18 +437,52 @@ class AuthService {
         };
       }
 
+      const config = await seguridadService.obtenerConfiguracion();
+
+      const historial = await seguridadService.validarHistorial(
+        usuario.ci,
+        usuario.contrasenia,
+        nueva,
+        config.historial_contrasenias,
+      );
+
+      if (historial.reutilizada) {
+        return {
+          exito: false,
+          mensaje: "Error de validación",
+          errores: [
+            historial.esActual
+              ? "La nueva contraseña debe ser diferente a la actual"
+              : `No puedes reutilizar una de tus últimas ${config.historial_contrasenias} contraseñas`,
+          ],
+        };
+      }
+
       const hash = await EncryptUtils.hashPassword(nueva);
 
-      const { error: errorActualizar } = await supabase
-        .from("usuario")
-        .update({ contrasenia: hash })
-        .eq("ci", String(ci));
+      const cambio = await seguridadService.registrarCambio(
+        usuario.ci,
+        usuario.contrasenia,
+        hash,
+        config.historial_contrasenias,
+      );
 
-      if (errorActualizar) throw errorActualizar;
+      if (!cambio.exito) {
+        return {
+          exito: false,
+          codigo: cambio.codigo,
+          mensaje: "Error al cambiar la contraseña",
+          errores: [cambio.mensaje],
+        };
+      }
 
       return {
         exito: true,
         mensaje: "Contraseña actualizada exitosamente",
+        data: {
+          contrasenia_actualizada_en:
+            cambio.data?.contrasenia_actualizada_en || null,
+        },
       };
     } catch (error) {
       console.error("Error inesperado en cambiarContrasenia:", error);
@@ -403,6 +490,188 @@ class AuthService {
       if (falloDb) {
         return falloDb;
       }
+      return {
+        exito: false,
+        errores: ["Error interno del servidor"],
+        mensaje: "Error al procesar la solicitud",
+      };
+    }
+  }
+
+  async cambiarContraseniaVencida(ci, nueva, pwdTs) {
+    try {
+      if (!nueva) {
+        return {
+          exito: false,
+          mensaje: "Error de validación",
+          errores: ["La nueva contraseña es requerida"],
+        };
+      }
+
+      const { data: usuario, error } = await supabase
+        .from("usuario")
+        .select(SELECT_USUARIO_SESION)
+        .eq("ci", String(ci))
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!usuario || usuario.estado === false) {
+        return {
+          exito: false,
+          codigo: "USUARIO_NO_ENCONTRADO",
+          mensaje: "Usuario no encontrado",
+          errores: ["El usuario ya no existe o está inactivo"],
+        };
+      }
+
+      if (!usuario.rol) {
+        return {
+          exito: false,
+          codigo: "USUARIO_SIN_ROL",
+          mensaje: "Error en la configuración del usuario",
+          errores: ["El usuario no tiene un rol asignado"],
+        };
+      }
+
+      const tsActual = usuario.contrasenia_actualizada_en
+        ? new Date(usuario.contrasenia_actualizada_en).getTime()
+        : NaN;
+      const tsToken = pwdTs ? new Date(pwdTs).getTime() : NaN;
+
+      if (
+        Number.isNaN(tsActual) ||
+        Number.isNaN(tsToken) ||
+        tsActual !== tsToken
+      ) {
+        return {
+          exito: false,
+          codigo: "CONTRASENIA_YA_ACTUALIZADA",
+          mensaje: "Tu contraseña ya fue actualizada",
+          errores: ["Inicia sesión nuevamente"],
+        };
+      }
+
+      const validacion = PasswordUtils.validarPolitica(nueva);
+      if (!validacion.valida) {
+        return {
+          exito: false,
+          mensaje: "Error de validación",
+          errores: validacion.errores,
+        };
+      }
+
+      const config = await seguridadService.obtenerConfiguracion();
+
+      const historial = await seguridadService.validarHistorial(
+        usuario.ci,
+        usuario.contrasenia,
+        nueva,
+        config.historial_contrasenias,
+      );
+
+      if (historial.reutilizada) {
+        return {
+          exito: false,
+          mensaje: "Error de validación",
+          errores: [
+            historial.esActual
+              ? "La nueva contraseña debe ser diferente a la actual"
+              : `No puedes reutilizar una de tus últimas ${config.historial_contrasenias} contraseñas`,
+          ],
+        };
+      }
+
+      const hash = await EncryptUtils.hashPassword(nueva);
+
+      const cambio = await seguridadService.registrarCambio(
+        usuario.ci,
+        usuario.contrasenia,
+        hash,
+        config.historial_contrasenias,
+      );
+
+      if (!cambio.exito) {
+        return {
+          exito: false,
+          codigo: cambio.codigo,
+          mensaje: "Error al cambiar la contraseña",
+          errores: [cambio.mensaje],
+        };
+      }
+
+      const permisos = await permisoService.permisosDeRol(
+        usuario.rol_id_rol,
+      );
+      const usuarioSesion = this.armarUsuarioSesion(usuario, permisos);
+
+      const token = JwtUtils.generarToken({
+        ci: usuario.ci,
+        correo: usuario.correo,
+        nombre: usuario.nombre,
+        rol: {
+          id: usuario.rol.id_rol,
+          nombre: usuario.rol.rol,
+        },
+        permisos,
+      });
+
+      return {
+        exito: true,
+        mensaje: "Contraseña actualizada exitosamente",
+        data: {
+          usuario: usuarioSesion,
+          token,
+          expira_en: "24 horas",
+        },
+      };
+    } catch (error) {
+      console.error("Error inesperado en cambiarContraseniaVencida:", error);
+      const falloDb = respuestaFalloDb(error);
+      if (falloDb) return falloDb;
+      return {
+        exito: false,
+        errores: ["Error interno del servidor"],
+        mensaje: "Error al procesar la solicitud",
+      };
+    }
+  }
+
+  async estadoContrasenia(ci) {
+    try {
+      const { data: usuario, error } = await supabase
+        .from("usuario")
+        .select("ci, contrasenia_actualizada_en, estado")
+        .eq("ci", String(ci))
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!usuario || usuario.estado === false) {
+        return {
+          exito: false,
+          mensaje: "Usuario no encontrado",
+          errores: ["El usuario ya no existe o está inactivo"],
+        };
+      }
+
+      const config = await seguridadService.obtenerConfiguracion();
+      const estado = seguridadService.calcularEstado(
+        usuario.contrasenia_actualizada_en,
+        config.dias_vida_contrasenia,
+      );
+
+      return {
+        exito: true,
+        mensaje: "Estado de la contraseña",
+        data: {
+          dias_vida_contrasenia: config.dias_vida_contrasenia,
+          historial_contrasenias: config.historial_contrasenias,
+          ...estado,
+        },
+      };
+    } catch (error) {
+      console.error("Error inesperado en estadoContrasenia:", error);
+      const falloDb = respuestaFalloDb(error);
+      if (falloDb) return falloDb;
       return {
         exito: false,
         errores: ["Error interno del servidor"],
@@ -471,6 +740,14 @@ class AuthService {
         return {
           exito: false,
           errores: ["Token inválido o expirado"],
+          mensaje: "No autorizado",
+        };
+      }
+
+      if (decoded.alcance === "cambio_contrasenia") {
+        return {
+          exito: false,
+          errores: ["Se requiere completar el cambio de contraseña"],
           mensaje: "No autorizado",
         };
       }

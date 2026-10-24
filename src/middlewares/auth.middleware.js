@@ -5,6 +5,10 @@ const verificarAutenticacion = (req, res, next) => {
   return JwtUtils.verificarTokenMiddleware(req, res, next);
 };
 
+const verificarTokenCambioContrasenia = (req, res, next) => {
+  return JwtUtils.verificarTokenCambioContraseniaMiddleware(req, res, next);
+};
+
 const verificarPermisoCodigo = (codigo) => {
   return async (req, res, next) => {
     try {
@@ -101,4 +105,5 @@ module.exports = {
   verificarAutenticacion,
   verificarPermisoCodigo,
   verificarAccesoPropioOAdmin,
+  verificarTokenCambioContrasenia,
 };
