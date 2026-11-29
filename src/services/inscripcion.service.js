@@ -495,6 +495,7 @@ async function crearInscripcion(ci_estudiante, payload) {
     .single();
 
   if (insErr) throw insErr;
+  require('./procesoAuditado.service').confirmarEtapa('CABECERA_INSCRIPCION', 'inscripcion', ins.id_inscripcion);
 
   const detalles = [];
   const errores = [];
@@ -597,6 +598,7 @@ async function crearInscripcion(ci_estudiante, payload) {
       ...det,
       monto: Number(materia.monto),
     });
+    require('./procesoAuditado.service').confirmarEtapa('MATERIA_INSCRITA', 'inscripcion', ins.id_inscripcion, 1);
   }
 
   if (detalles.length === 0) {
@@ -1358,11 +1360,11 @@ module.exports = {
   obtenerDetalleMateria,
   listarExtracurriculares,
   obtenerDetalleExtracurricular,
-  crearInscripcion,
+  crearInscripcion: (ci, datos) => require('./procesoAuditado.service').ejecutarProceso('inscripcion', ci, () => crearInscripcion(ci, datos)),
   misInscripciones,
   listarInscripcionesActivas,
   retirarMateria,
-  actualizarEstadosAcademicos,
+  actualizarEstadosAcademicos: () => require('./procesoAuditado.service').ejecutarProceso('actualizacion_academica', null, actualizarEstadosAcademicos),
   listarMateriasEnCurso,
   listarMateriasCulminadas,
   listarMateriasRetiradas,

@@ -1,14 +1,12 @@
 const jwt = require("jsonwebtoken");
 require("dotenv").config();
 
-const JWT_SECRET = process.env.JWT_SECRET || "localhost-dev-secret";
+const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = "24h";
 const JWT_CAMBIO_EXPIRES_IN = "10m";
 
 if (!process.env.JWT_SECRET) {
-  console.warn(
-    "[localhost] JWT_SECRET no configurado, usando valor por defecto solo para desarrollo.",
-  );
+  throw new Error('JWT_SECRET es obligatorio');
 }
 
 class JwtUtils {
@@ -55,7 +53,7 @@ class JwtUtils {
 
   static verificarToken(token) {
     try {
-      const decoded = jwt.verify(token, JWT_SECRET);
+      const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
       return decoded;
     } catch (error) {
       console.error("Error al verificar token:", error);
@@ -104,6 +102,7 @@ class JwtUtils {
     }
 
     req.usuario = decoded;
+    require('./auditContext').establecerActor(decoded.ci);
     next();
   }
 

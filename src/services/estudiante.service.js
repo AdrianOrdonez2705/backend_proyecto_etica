@@ -2,6 +2,7 @@ const bcrypt = require("bcrypt");
 const supabase = require("../config/supabase");
 const LoginId = require("../utils/loginId");
 const PasswordUtils = require("../utils/password");
+const { crearUsuarioAuditado } = require('./auditoriaPrivilegios.service');
 
 const SALT_ROUNDS = 10;
 
@@ -53,7 +54,7 @@ async function validateCarreraCodigo(codigo) {
 
 const SELECT_ESTUDIANTE_CON_CARRERA = `
     ci, rol_id_rol, nombre, apellido_paterno, apellido_materno, login_id, correo, telefono, fecha_nac, direccion, carrera_usuario, estado,
-    carrera:carrera_usuario (
+    carrera:carrera!usuario_carrera_usuario_fkey (
         codigo,
         nombre,
         descripcion,
@@ -138,10 +139,7 @@ async function createStudent(payload) {
   const passwordHash = await bcrypt.hash(contraseniaInicial, SALT_ROUNDS);
   const codigoCarrera = await validateCarreraCodigo(carrera_usuario ?? carrera);
 
-  const { data, error } = await supabase
-    .from("usuario")
-    .insert([
-      {
+  await crearUsuarioAuditado({
         ci: String(ci),
         rol_id_rol,
         nombre,
@@ -155,9 +153,11 @@ async function createStudent(payload) {
         direccion: direccion ?? null,
         carrera_usuario: codigoCarrera ?? null,
         estado: true,
-      },
-    ])
+  });
+  const { data, error } = await supabase
+    .from('usuario')
     .select(SELECT_ESTUDIANTE_CON_CARRERA)
+    .eq('ci', String(ci))
     .single();
 
   if (error) throw error;

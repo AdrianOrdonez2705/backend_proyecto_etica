@@ -5,6 +5,9 @@ const PasswordUtils = require("../utils/password");
 const Usuario = require("../models/Usuario");
 const permisoService = require("./permiso.service");
 const intentosLogin = require("./loginAttempt.service");
+const { obtenerClientePrivado } = require('../config/supabasePrivado');
+const { registrarEvento } = require('./eventos.service');
+const { crearUsuarioAuditado } = require('./auditoriaPrivilegios.service');
 
 const SELECT_USUARIO_LISTA = `
   ci,
@@ -140,10 +143,7 @@ async function crearUsuario(datos) {
   const contraseniaInicial = PasswordUtils.generar();
   const contraseniaHash = await EncryptUtils.hashPassword(contraseniaInicial);
 
-  const { data, error } = await supabase
-    .from("usuario")
-    .insert([
-      {
+  await crearUsuarioAuditado({
         ci: String(datos.ci),
         rol_id_rol: rol.id_rol,
         nombre: datos.nombre.trim(),
@@ -158,9 +158,11 @@ async function crearUsuario(datos) {
         experiencia: datos.experiencia || null,
         carrera_usuario: null,
         estado: true,
-      },
-    ])
+  });
+  const { data, error } = await supabase
+    .from('usuario')
     .select(SELECT_USUARIO_LISTA)
+    .eq('ci', String(datos.ci))
     .single();
 
   if (error) throw error;
@@ -334,7 +336,7 @@ async function desbloquearUsuario(ci, adminCi, ip) {
   const eliminados = await intentosLogin.limpiarBloqueos(usuario.login_id);
 
   try {
-    const { error } = await supabase.from("intento_login").insert([
+    const { error } = await obtenerClientePrivado().from("intento_login").insert([
       {
         identificador: intentosLogin.normalizarLoginId(usuario.login_id),
         usuario_ci: String(usuario.ci),
@@ -349,6 +351,8 @@ async function desbloquearUsuario(ci, adminCi, ip) {
   } catch (error) {
     console.error("No se pudo registrar el desbloqueo:", error);
   }
+
+  void registrarEvento('CUENTA_DESBLOQUEADA', { origen: 'usuarios', actorCi: adminCi, recursoTipo: 'usuario', recursoId: usuario.ci, metadatos: { cantidad: eliminados } });
 
   return {
     ci: usuario.ci,

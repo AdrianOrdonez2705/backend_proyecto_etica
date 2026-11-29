@@ -1,6 +1,7 @@
 const rolService = require("../services/rol.service");
 
 function responderError(res, error) {
+  if (error.status === 503) return res.status(503).json({ exito: false, mensaje: 'No se pudo completar la operación auditada. Intenta nuevamente.' });
   if (error.status === 400) {
     return res.status(400).json({
       exito: false,

@@ -2,6 +2,7 @@ const supabase = require("../config/supabase");
 const EncryptUtils = require("../utils/encrypt");
 const LoginId = require("../utils/loginId");
 const PasswordUtils = require("../utils/password");
+const { crearUsuarioAuditado } = require('./auditoriaPrivilegios.service');
 
 async function existeLoginId(loginId) {
   const { data, error } = await supabase
@@ -76,10 +77,11 @@ class DocenteService {
         estado: true,
       };
 
+      await crearUsuarioAuditado(nuevoUsuario);
       const { data, error } = await supabase
         .from("usuario")
-        .insert([nuevoUsuario])
-        .select();
+        .select('ci,nombre,correo')
+        .eq('ci', String(nuevoUsuario.ci));
 
       if (error) {
         console.error("Error al insertar usuario:", error);

@@ -1,5 +1,6 @@
 const supabase = require("../config/supabase");
 const permisoService = require("./permiso.service");
+const { ejecutar } = require('./auditoriaPrivilegios.service');
 
 const ROLES_BASE = ["seguridad", "administrador", "docente", "estudiante"];
 
@@ -26,7 +27,7 @@ async function crear({ rol, descripcion, permisos }) {
     throw errorConEstado(400, "El nombre del rol es requerido");
   }
 
-  if (!Array.isArray(permisos) || permisos.length === 0) {
+  if (!Array.isArray(permisos) || permisos.length === 0 || permisos.length > 100 || permisos.some(p => typeof p !== 'string' || p.length > 80)) {
     throw errorConEstado(400, "El rol debe tener al menos un permiso");
   }
 
@@ -49,31 +50,7 @@ async function crear({ rol, descripcion, permisos }) {
     );
   }
 
-  const { data: creado, error: errorCrear } = await supabase
-    .from("rol")
-    .insert([{ rol: nombre, descripcion: descripcion || null }])
-    .select("id_rol, rol, descripcion")
-    .single();
-
-  if (errorCrear) throw errorCrear;
-
-  const filas = [...new Set(permisos)].map((codigo) => ({
-    rol_id_rol: creado.id_rol,
-    permiso_codigo: codigo,
-  }));
-
-  const { error: errorPuente } = await supabase
-    .from("rol_permiso")
-    .insert(filas);
-
-  if (errorPuente) throw errorPuente;
-
-  return {
-    id_rol: creado.id_rol,
-    rol: creado.rol,
-    descripcion: creado.descripcion,
-    permisos: [...new Set(permisos)],
-  };
+  return ejecutar('auditar_rol', { p_operacion: 'CREAR', p_id: null, p_nombre: nombre, p_descripcion: descripcion || null, p_permisos: [...new Set(permisos)] });
 }
 
 async function listar() {
@@ -160,21 +137,7 @@ async function editar(idRol, { descripcion }) {
     throw errorConEstado(404, "Rol no encontrado");
   }
 
-  const { data, error } = await supabase
-    .from("rol")
-    .update({ descripcion: descripcion || null })
-    .eq("id_rol", Number(idRol))
-    .select("id_rol, rol, descripcion")
-    .single();
-
-  if (error) throw error;
-
-  return {
-    id_rol: data.id_rol,
-    rol: data.rol,
-    descripcion: data.descripcion,
-    permisos: await adjuntarPermisos(data.id_rol),
-  };
+  return ejecutar('auditar_rol', { p_operacion: 'EDITAR', p_id: Number(idRol), p_nombre: null, p_descripcion: descripcion || null, p_permisos: null });
 }
 
 async function asignarPermisos(idRol, permisos) {
@@ -189,7 +152,7 @@ async function asignarPermisos(idRol, permisos) {
     throw errorConEstado(404, "Rol no encontrado");
   }
 
-  if (!Array.isArray(permisos) || permisos.length === 0) {
+  if (!Array.isArray(permisos) || permisos.length === 0 || permisos.length > 100 || permisos.some(p => typeof p !== 'string' || p.length > 80)) {
     throw errorConEstado(400, "El rol debe tener al menos un permiso");
   }
 
@@ -201,29 +164,7 @@ async function asignarPermisos(idRol, permisos) {
     );
   }
 
-  const { error: errorBorrar } = await supabase
-    .from("rol_permiso")
-    .delete()
-    .eq("rol_id_rol", rol.id_rol);
-
-  if (errorBorrar) throw errorBorrar;
-
-  const filas = [...new Set(permisos)].map((codigo) => ({
-    rol_id_rol: rol.id_rol,
-    permiso_codigo: codigo,
-  }));
-
-  const { error: errorInsertar } = await supabase
-    .from("rol_permiso")
-    .insert(filas);
-
-  if (errorInsertar) throw errorInsertar;
-
-  return {
-    id_rol: rol.id_rol,
-    rol: rol.rol,
-    permisos: [...new Set(permisos)],
-  };
+  return ejecutar('auditar_rol', { p_operacion: 'PERMISOS', p_id: rol.id_rol, p_nombre: null, p_descripcion: null, p_permisos: [...new Set(permisos)] });
 }
 
 async function eliminar(idRol) {
@@ -257,14 +198,7 @@ async function eliminar(idRol) {
     );
   }
 
-  const { error: errorBorrar } = await supabase
-    .from("rol")
-    .delete()
-    .eq("id_rol", rol.id_rol);
-
-  if (errorBorrar) throw errorBorrar;
-
-  return { eliminado: true, id_rol: rol.id_rol };
+  return ejecutar('auditar_rol', { p_operacion: 'ELIMINAR', p_id: rol.id_rol, p_nombre: null, p_descripcion: null, p_permisos: null });
 }
 
 module.exports = {

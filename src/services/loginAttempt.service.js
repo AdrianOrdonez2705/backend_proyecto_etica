@@ -1,4 +1,6 @@
 const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require('../config/supabasePrivado');
+const { registrarEvento } = require('./eventos.service');
 
 const MAX_INTENTOS = 3;
 const VENTANA_MIN = 15;
@@ -27,7 +29,7 @@ function segundosHasta(fechaIso) {
 }
 
 async function estadoBloqueo(loginId, ip) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("bloqueo_login")
     .select("intentos, ultimo_intento, bloqueado_hasta")
     .eq("login_id", normalizarLoginId(loginId))
@@ -65,7 +67,7 @@ async function ipBloqueada(ip) {
   const desde = new Date(
     Date.now() - IP_VENTANA_MIN * 60000,
   ).toISOString();
-  const { count, error } = await supabase
+  const { count, error } = await obtenerClientePrivado()
     .from("intento_login")
     .select("id", { count: "exact", head: true })
     .eq("ip", ip)
@@ -86,7 +88,7 @@ async function registrarIntento({
   exitoso,
   motivo,
 }) {
-  const { data, error } = await supabase.rpc("registrar_intento_login", {
+  const { data, error } = await obtenerClientePrivado().rpc("registrar_intento_login", {
     p_login_id: normalizarLoginId(loginId),
     p_usuario_ci: usuarioCi != null ? String(usuarioCi) : null,
     p_ip: ip,
@@ -102,6 +104,14 @@ async function registrarIntento({
   const bloqueadoHasta = fila?.bloqueado_hasta || null;
   const bloqueado =
     !!bloqueadoHasta && new Date(bloqueadoHasta).getTime() > Date.now();
+
+  if (!exitoso) {
+    void registrarEvento('CREDENCIALES_RECHAZADAS', {
+      origen: 'autenticacion', actorCi: null, identificador: loginId, ip,
+      metadatos: { codigo: motivo === 'Contraseña incorrecta' ? 'CONTRASENIA_INCORRECTA' : 'USUARIO_NO_VALIDO' },
+    });
+    if (bloqueado) void registrarEvento('CUENTA_BLOQUEADA', { origen: 'autenticacion', actorCi: null, identificador: loginId, ip });
+  }
 
   return {
     intentos: fila?.intentos ?? 0,
@@ -133,7 +143,7 @@ function registrarExito({ loginId, usuarioCi, ip, motivo }) {
 }
 
 async function limpiarBloqueos(loginId) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("bloqueo_login")
     .delete()
     .eq("login_id", normalizarLoginId(loginId))
@@ -154,7 +164,7 @@ async function mapaBloqueosActivos(loginIds) {
 
   if (ids.length === 0) return new Map();
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("bloqueo_login")
     .select("login_id, intentos, bloqueado_hasta")
     .in("login_id", ids)
@@ -188,7 +198,7 @@ async function purgarAntiguos() {
       ahora - RETENCION_DIAS * 24 * 60 * 60 * 1000,
     ).toISOString();
 
-    const { error: errorIntentos } = await supabase
+    const { error: errorIntentos } = await obtenerClientePrivado()
       .from("intento_login")
       .delete()
       .lt("creado_en", limite);
@@ -204,7 +214,7 @@ async function purgarAntiguos() {
       console.error("Error al purgar recuperacion_contrasenia:", errorTokens);
     }
 
-    const { error: errorBloqueos } = await supabase
+    const { error: errorBloqueos } = await obtenerClientePrivado()
       .from("bloqueo_login")
       .delete()
       .lt("ultimo_intento", limite);

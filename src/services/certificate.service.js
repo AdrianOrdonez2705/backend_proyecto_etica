@@ -51,11 +51,9 @@ async function emitirCertificadosCurso(idMateria, estudiantes) {
       });
 
       status.email_enviado = true;
+      require('./procesoAuditado.service').confirmarEtapa('CERTIFICADO_ENVIADO', 'materia', String(idMateria), 1);
     } catch (err) {
-      console.error(
-        `Error procesando certificado para ${est.nombre}:`,
-        err.message,
-      );
+      console.error('No se pudo completar un certificado.');
       status.error = err.message;
     }
 
@@ -65,4 +63,4 @@ async function emitirCertificadosCurso(idMateria, estudiantes) {
   return resultados;
 }
 
-module.exports = { emitirCertificadosCurso };
+module.exports = { emitirCertificadosCurso: (id, estudiantes) => require('./procesoAuditado.service').ejecutarProceso('certificados', null, () => emitirCertificadosCurso(id, estudiantes)) };

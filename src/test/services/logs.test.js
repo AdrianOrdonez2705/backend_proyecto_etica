@@ -1,0 +1,118 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { createRequire } from 'node:module';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+const require = createRequire(import.meta.url);
+const { construirEvento, crearCola } = require('../../services/eventos.service');
+const { validarFiltros, crearCursor, leerCursor } = require('../../services/logs.service');
+const { esTitularUnico } = require('../../services/osi.service');
+const { conContexto, actual } = require('../../utils/auditContext');
+const carpetas = [], colas = [];
+const secretoAnterior = process.env.LOG_HASH_SECRET;
+afterEach(async () => {
+  colas.splice(0).forEach(c => c.cerrar());
+  await Promise.all(carpetas.splice(0).map(c => {
+    if (path.dirname(path.resolve(c)) !== path.resolve(os.tmpdir()) || !path.basename(c).startsWith('sixseven-logs-')) throw new Error('Directorio temporal inesperado');
+    return fs.rm(c, { recursive: true, force: true });
+  }));
+  if (secretoAnterior === undefined) delete process.env.LOG_HASH_SECRET; else process.env.LOG_HASH_SECRET = secretoAnterior;
+});
+function evento() { process.env.LOG_HASH_SECRET = randomUUID(); return construirEvento('SESION_INICIADA', { actorCi: 'fixture', origen: 'prueba' }); }
+async function cola(opciones) {
+  const directorio = await fs.mkdtemp(path.join(os.tmpdir(), 'sixseven-logs-')); carpetas.push(directorio);
+  const valor = crearCola({ directorio, advertir: vi.fn(), ...opciones }); colas.push(valor);
+  return { valor, directorio };
+}
+
+describe('privacidad y atribución', () => {
+  it('no arranca JWT con un secreto ausente o vacío', () => {
+    const resultado = spawnSync(process.execPath, ['-e', 'require(process.argv[1])', require.resolve('../../utils/jwt')], { cwd: os.tmpdir(), env: { ...process.env, JWT_SECRET: '' }, encoding: 'utf8' });
+    expect(resultado.status).not.toBe(0); expect(resultado.stderr).toContain('JWT_SECRET es obligatorio');
+  });
+  it('descarta payloads y actor no confirmado, correlacionando mediante HMAC', () => {
+    process.env.LOG_HASH_SECRET = randomUUID();
+    const datos = { identificador: 'persona@fixture.test', ip: '192.0.2.5', actorCi: null, password: 'sentinela-no-registrar', metadatos: { codigo: 'CONTRASENIA_INCORRECTA', token: 'sentinela-no-registrar', correo: 'persona@fixture.test' } };
+    const valor = construirEvento('CREDENCIALES_RECHAZADAS', datos, { actorCi: 'no-heredar', correlacionId: randomUUID() });
+    expect(valor.actor_ci).toBeNull();
+    expect(valor.identificador_hash).toMatch(/^[a-f0-9]{64}$/);
+    expect(valor.identificador_hash).toBe(construirEvento('CREDENCIALES_RECHAZADAS', datos).identificador_hash);
+    expect(JSON.stringify(valor)).not.toContain('sentinela');
+    expect(JSON.stringify(valor)).not.toContain('fixture.test');
+    expect(JSON.stringify(valor)).not.toContain('192.0.2.5');
+  });
+  it('aísla actores y correlaciones de solicitudes concurrentes', async () => {
+    const valores = await Promise.all(['a', 'b'].map(actorCi => conContexto({ actorCi }, async () => { await new Promise(r => setTimeout(r, actorCi === 'a' ? 12 : 1)); return actual().actorCi; })));
+    expect(valores).toEqual(['a', 'b']); expect(actual().actorCi).toBeUndefined();
+  });
+  it('deniega permisos genéricos, titulares ambiguos/inactivos y tokens limitados', () => {
+    const titular = { ci: 'osi-fixture', estado: true, rol: { rol: 'seguridad' } };
+    const sesion = { ci: titular.ci, alcance: 'sesion' };
+    expect(esTitularUnico([titular], sesion)).toBe(true);
+    expect(esTitularUnico([], sesion)).toBe(false);
+    expect(esTitularUnico([titular, titular], sesion)).toBe(false);
+    expect(esTitularUnico([{ ...titular, estado: false }], sesion)).toBe(false);
+    expect(esTitularUnico([titular], { ...sesion, alcance: 'cambio_contrasenia' })).toBe(false);
+    expect(esTitularUnico([titular], { ci: 'admin', alcance: 'sesion', rol: 'seguridad', permisos: ['logs.listar'] })).toBe(false);
+  });
+});
+
+describe('filtros y cursores', () => {
+  it('acepta intervalos válidos dentro del mismo milisegundo', () => {
+    expect(validarFiltros({ desde: '2026-11-29T12:00:00.123456Z', hasta: '2026-11-29T12:00:00.123457Z' }).limite).toBe(25);
+    expect(() => validarFiltros({ desde: '2026-11-29T12:00:00.123457Z', hasta: '2026-11-29T08:00:00.123457-04:00' })).toThrow();
+  });
+  it.each([
+    { categoria: 'OTRA' }, { limite: '101' }, { limite: '-1' }, { limite: '1.5' },
+    { categoria: ['SEGURIDAD', 'APLICACION'] }, { desde: '2026-02-30T00:00:00Z' },
+    { desde: '2026-11-29' }, { desde: '2026-11-29T25:00:00Z' },
+    { desde: '2026-11-30T00:00:00Z', hasta: '2026-11-29T00:00:00Z' },
+    { tipo_evento: 'x),id.gt.0' }, { select: '*' },
+  ])('rechaza un filtro inválido o ambiguo: %j', query => expect(() => validarFiltros(query)).toThrow());
+  it('conserva microsegundos y liga el cursor a los filtros', () => {
+    process.env.LOG_HASH_SECRET = randomUUID();
+    const fila = { id: randomUUID(), creado_en: '2026-11-29T12:00:00.123456+00:00' };
+    const filtro = validarFiltros({ categoria: 'SEGURIDAD', limite: '1' });
+    const cursor = crearCursor(fila, filtro);
+    expect(leerCursor(cursor, filtro)).toMatchObject({ fecha: fila.creado_en, id: fila.id });
+    expect(() => leerCursor(cursor + 'x', filtro)).toThrow();
+    expect(() => leerCursor(cursor, { categoria: 'APLICACION' })).toThrow();
+  });
+});
+
+describe('fallos del escritor y recuperación', () => {
+  it('no recupera metadatos desconocidos ni permite que copias dañadas eludan el límite', async () => {
+    const directorio = await fs.mkdtemp(path.join(os.tmpdir(), 'sixseven-logs-')); carpetas.push(directorio);
+    const fila = evento(); fila.metadatos.password = 'no-recuperar';
+    await fs.writeFile(path.join(directorio, fila.id + '.json'), JSON.stringify(fila));
+    const escribir = vi.fn(async () => {}), aviso = vi.fn();
+    const valor = crearCola({ directorio, escribir, maximo: 1, advertir: aviso }); colas.push(valor);
+    expect(await valor.agregar(evento())).toBe(false); expect(escribir).not.toHaveBeenCalled(); expect(aviso).toHaveBeenCalled();
+  });
+  it('rechaza nuevos eventos cuando supera el límite de bytes', async () => {
+    const { valor, directorio } = await cola({ maxBytes: 1, escribir: vi.fn() });
+    expect(await valor.agregar(evento())).toBe(false); expect(await fs.readdir(directorio)).toEqual([]);
+  });
+  it('reintenta con el mismo ID, conserva el evento hasta confirmar y elimina la copia después', async () => {
+    const ids = []; let intentos = 0;
+    const { valor, directorio } = await cola({ esperas: [5, 5], escribir: async e => { ids.push(e.id); if (++intentos < 3) throw new Error('proveedor no disponible'); } });
+    const fila = evento(); expect(await valor.agregar(fila)).toBe(true);
+    await vi.waitFor(() => expect(valor.estado().cantidad).toBe(0));
+    expect(ids).toEqual([fila.id, fila.id, fila.id]); expect(await fs.readdir(directorio)).toEqual([]);
+  });
+  it('limita capacidad y conserva en disco los eventos agotados sin recursión', async () => {
+    const aviso = vi.fn(); const { valor, directorio } = await cola({ maximo: 1, esperas: [], advertir: aviso, escribir: async () => { throw new Error('caída'); } });
+    await valor.agregar(evento()); await vi.waitFor(() => expect(aviso).toHaveBeenCalledTimes(1));
+    expect(await valor.agregar(evento())).toBe(false);
+    expect(valor.estado().cantidad).toBe(1); expect((await fs.readdir(directorio)).length).toBe(1); expect(aviso).toHaveBeenCalledTimes(2);
+  });
+  it('recupera la copia pendiente al reiniciar el escritor', async () => {
+    const { valor, directorio } = await cola({ esperas: [], escribir: async () => { throw new Error('caída'); } });
+    const fila = evento(); await valor.agregar(fila); await vi.waitFor(() => expect(valor.estado().cantidad).toBe(1)); valor.cerrar();
+    const escribir = vi.fn(async () => {}); const recuperada = crearCola({ directorio, escribir, advertir: vi.fn() }); colas.push(recuperada);
+    await vi.waitFor(() => expect(escribir).toHaveBeenCalledWith(fila));
+    await vi.waitFor(() => expect(recuperada.estado().cantidad).toBe(0));
+  });
+});
