@@ -22,6 +22,8 @@ Respuesta: `{exito:true,mensaje,data:{registros,siguiente_cursor,hay_mas}}`. El 
 
 `GET /api/auth/verificar` incorpora `data.puede_consultar_logs`. La vista `/seguridad/logs`, la guarda `meta.soloOSI` y el enlace de navegación consultan esa capacidad; no leen una autorización de localStorage. La API vuelve a verificarla independientemente. `X-Request-Id` admite únicamente un UUID o se genera en servidor.
 
+Si la consulta de identidad OSI falla durante la verificación de una sesión válida, la capacidad de logs se devuelve en `false` y la sesión conserva su respuesta habitual. La consulta directa de logs mantiene su propia guarda y responde 503 cuando no puede verificar la identidad.
+
 ## Captura y privacidad
 
 - Autenticación: credenciales rechazadas (contraseña incorrecta solo tras comparar bcrypt), MFA pendiente/rechazado/reenviado, sesión emitida después de MFA, cambio de contraseña requerido y confirmado, bloqueos de par/IP, acceso HTTP 401/403 y solicitud autenticada de cierre. Logout sigue sin revocar JWT: el evento describe la solicitud observada.

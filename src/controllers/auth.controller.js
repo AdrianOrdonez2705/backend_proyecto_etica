@@ -388,7 +388,12 @@ class AuthController {
 
       if (resultado.exito) {
         // La capacidad no depende de permisos locales o del rol incluido en el JWT.
-        resultado.data.puede_consultar_logs = await puedeConsultarLogs(JwtUtils.verificarToken(token));
+        // Una falla de la consulta OSI deniega los logs sin invalidar una sesión válida.
+        try {
+          resultado.data.puede_consultar_logs = await puedeConsultarLogs(JwtUtils.verificarToken(token));
+        } catch {
+          resultado.data.puede_consultar_logs = false;
+        }
       }
 
       if (resultado.exito) {
