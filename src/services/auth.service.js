@@ -9,6 +9,7 @@ const Mfa = require("../utils/mfa");
 const { respuestaFalloDb } = require("../utils/dbErrors");
 const intentosLogin = require("./loginAttempt.service");
 const seguridadService = require("./seguridad.service");
+const { registrarEvento } = require('./eventos.service');
 
 const SELECT_USUARIO_SESION = `
   ci,
@@ -142,6 +143,7 @@ class AuthService {
 
       const ipEstado = await intentosLogin.ipBloqueada(ip);
       if (ipEstado.bloqueado) {
+        void registrarEvento('IP_BLOQUEADA', { origen: 'autenticacion', actorCi: null, ip });
         return respuestaIPBloqueada(ipEstado);
       }
 
@@ -152,6 +154,7 @@ class AuthService {
 
       const bloqueo = await intentosLogin.estadoBloqueo(loginKey, ip);
       if (bloqueo.bloqueado) {
+        void registrarEvento('CUENTA_BLOQUEADA', { origen: 'autenticacion', actorCi: null, identificador: loginKey, ip });
         return respuestaCuentaBloqueada(bloqueo);
       }
 
@@ -201,6 +204,7 @@ class AuthService {
       try {
         desafio = await mfaService.crearDesafio(usuario);
       } catch (errorEnvio) {
+        void registrarEvento('DEPENDENCIA_NO_DISPONIBLE', { origen: 'autenticacion', actorCi: null, metadatos: { codigo: 'CORREO_MFA' } });
         console.error("No se pudo enviar el código de verificación:", errorEnvio);
         return {
           exito: false,

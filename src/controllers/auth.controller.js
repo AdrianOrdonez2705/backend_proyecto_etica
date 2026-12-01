@@ -1,5 +1,13 @@
 const authService = require("../services/auth.service");
 const { obtenerIpCliente } = require("../utils/ip");
+const { registrarEvento } = require('../services/eventos.service');
+const JwtUtils = require('../utils/jwt');
+const { puedeConsultarLogs } = require('../services/osi.service');
+
+function registrarSesion(resultado) {
+  const identidad = resultado.exito && resultado.data?.token ? JwtUtils.verificarToken(resultado.data.token) : null;
+  if (identidad) void registrarEvento(identidad.alcance === 'sesion' ? 'SESION_INICIADA' : 'CAMBIO_CONTRASENIA_REQUERIDO', { origen: 'autenticacion', actorCi: identidad.ci });
+}
 
 class AuthController {
   async login(req, res) {
@@ -17,6 +25,7 @@ class AuthController {
 
       const ip = obtenerIpCliente(req);
       const resultado = await authService.login(identificador, password, ip);
+      if (resultado.exito && resultado.data?.mfa_requerido) void registrarEvento('MFA_PENDIENTE', { origen: 'autenticacion', actorCi: null, identificador, ip });
 
       if (resultado.exito) {
         return res.status(200).json({
@@ -87,6 +96,8 @@ class AuthController {
         codigo,
         ip,
       );
+      registrarSesion(resultado);
+      if (!resultado.exito && resultado.mensaje === 'Autenticación fallida') void registrarEvento('MFA_RECHAZADO', { origen: 'autenticacion', actorCi: null, ip, metadatos: { codigo: 'DESAFIO_INVALIDO' } });
 
       if (resultado.exito) {
         return res.status(200).json({
@@ -137,6 +148,7 @@ class AuthController {
       }
 
       const resultado = await authService.reenviarCodigo(desafio_id);
+      if (resultado.exito) void registrarEvento('MFA_REENVIADO', { origen: 'autenticacion', actorCi: null });
 
       if (resultado.exito) {
         return res.status(200).json({
@@ -192,6 +204,7 @@ class AuthController {
         actual,
         nueva,
       );
+      if (resultado.exito) void registrarEvento('CONTRASENIA_CAMBIADA', { origen: 'autenticacion' });
 
       if (resultado.exito) {
         return res.status(200).json({
@@ -251,6 +264,10 @@ class AuthController {
         nueva,
         req.usuario.pwd_ts,
       );
+      if (resultado.exito) {
+        void registrarEvento('CONTRASENIA_CAMBIADA', { origen: 'autenticacion', actorCi: req.usuario.ci });
+        registrarSesion(resultado);
+      }
 
       if (resultado.exito) {
         return res.status(200).json({
@@ -370,6 +387,16 @@ class AuthController {
       const resultado = await authService.verificarToken(token);
 
       if (resultado.exito) {
+        // La capacidad no depende de permisos locales o del rol incluido en el JWT.
+        // Una falla de la consulta OSI deniega los logs sin invalidar una sesión válida.
+        try {
+          resultado.data.puede_consultar_logs = await puedeConsultarLogs(JwtUtils.verificarToken(token));
+        } catch {
+          resultado.data.puede_consultar_logs = false;
+        }
+      }
+
+      if (resultado.exito) {
         return res.status(200).json({
           exito: true,
           mensaje: resultado.mensaje,
@@ -394,6 +421,8 @@ class AuthController {
 
   async logout(req, res) {
     try {
+      const identidad = JwtUtils.verificarToken(req.headers.authorization?.split(' ')[1]);
+      if (identidad?.alcance === 'sesion') void registrarEvento('CIERRE_SOLICITADO', { origen: 'autenticacion', actorCi: identidad.ci });
       return res.status(200).json({
         exito: true,
         mensaje: "Sesión cerrada exitosamente",

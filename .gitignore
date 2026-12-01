@@ -7,3 +7,4 @@ src/.env.example
 AGENTS.md
 MAIL.md
 database.types.ts
+.audit-queue/

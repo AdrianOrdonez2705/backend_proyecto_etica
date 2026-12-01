@@ -3,6 +3,7 @@ const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 require("dotenv").config({ path: path.resolve(__dirname, ".env") });
+require('./config/supabasePrivado').validarConfiguracionPrivada();
 
 const routes = require("./routes/index");
 const { errorMiddleware } = require("./middlewares/error.middleware");
@@ -18,11 +19,13 @@ const corsOrigin = (
   process.env.VERCEL_API_URL || "http://localhost:5173"
 ).replace(/\/+$/, "");
 
+app.use(require('./middlewares/auditoria.middleware').auditoriaMiddleware);
 app.use(express.json());
 app.use(
   cors({
     origin: corsOrigin,
     credentials: true,
+    exposedHeaders: ['X-Request-Id'],
   }),
 );
 
@@ -103,4 +106,13 @@ app.listen(PORT, () => {
   console.log(`Servidor corriendo en http://localhost:${PORT}`);
   console.log(`API disponible en: http://localhost:${PORT}/api`);
   iniciarCronActualizacionEstados();
+  void require('./services/eventos.service').registrarEvento('APLICACION_INICIADA', { origen: 'servidor', actorCi: null });
+  const purgar = async () => {
+    try {
+      const { error } = await require('./config/supabasePrivado').obtenerClientePrivado().rpc('purgar_registro_evento');
+      if (error) throw new Error('Retención no disponible');
+    } catch { console.error('[auditoria] No se pudo aplicar la retención.'); }
+  };
+  void purgar();
+  setInterval(purgar, 24 * 60 * 60 * 1000).unref();
 });

@@ -91,6 +91,7 @@ router.use("/aulas", aulaRoutes);
 router.use("/certificados", certificateRoutes);
 
 router.use("/configuracion-seguridad", configuracionSeguridadRoutes);
+router.use('/logs', require('./logs.routes'));
 
 router.get(
   "/administradores",

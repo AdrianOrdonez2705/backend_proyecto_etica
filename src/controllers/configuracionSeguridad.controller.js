@@ -66,6 +66,7 @@ class ConfiguracionSeguridadController {
         errores: resultado.errores,
       });
     } catch (error) {
+      if (error.status === 503) return res.status(503).json({ exito: false, mensaje: 'No se pudo completar la operación auditada. Intenta nuevamente.' });
       if (responderFalloDb(res, error)) return;
 
       console.error("Error en controlador actualizar configuración:", error);

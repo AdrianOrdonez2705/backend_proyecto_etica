@@ -260,13 +260,16 @@ async function pagarInscripcion(ci, idInscripcion, payload) {
     razon_social,
     correo,
   });
+  require('./procesoAuditado.service').confirmarEtapa('FACTURA_CREADA', 'factura', factura.id_factura);
   const pago = await registrarPago(
     inscripcion.id_inscripcion,
     factura.id_factura,
     total,
     metodo,
   );
+  require('./procesoAuditado.service').confirmarEtapa('PAGO_SIMULADO_PERSISTIDO', 'pago', pago.id_pago);
   const actualizados = await marcarInscrito(inscripcion.id_inscripcion);
+  require('./procesoAuditado.service').confirmarEtapa('INSCRIPCION_ACTUALIZADA', 'inscripcion', inscripcion.id_inscripcion, actualizados.length);
 
   const items = (pendientes || []).map((p) => ({
     id_materia: p?.materia?.id_materia ?? p?.materia_id_materia,
@@ -363,6 +366,6 @@ async function obtenerFactura(ci, idFactura) {
 
 module.exports = {
   resumenPago,
-  pagarInscripcion,
+  pagarInscripcion: (ci, id, datos) => require('./procesoAuditado.service').ejecutarProceso('pago_simulado', ci, () => pagarInscripcion(ci, id, datos)),
   obtenerFactura,
 };

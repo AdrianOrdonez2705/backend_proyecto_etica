@@ -3,6 +3,7 @@ const supabase = require("../config/supabase");
 const EncryptUtils = require("../utils/encrypt");
 const LoginId = require("../utils/loginId");
 const PasswordUtils = require("../utils/password");
+const { crearUsuarioAuditado } = require('./auditoriaPrivilegios.service');
 
 async function existeLoginId(loginId) {
   const { data, error } = await supabase
@@ -102,9 +103,12 @@ class AdministradorService {
         };
       }
 
+      const { data: rolAdministrador, error: errorRolAdministrador } = await supabase
+        .from('rol').select('id_rol').eq('rol', 'administrador').single();
+      if (errorRolAdministrador) throw errorRolAdministrador;
       const datosParaInsertar = {
         ci: String(ci),
-        rol_id_rol: 1,
+        rol_id_rol: rolAdministrador.id_rol,
         nombre,
         apellido_paterno,
         apellido_materno,
@@ -118,10 +122,11 @@ class AdministradorService {
         estado: true,
       };
 
+      await crearUsuarioAuditado(datosParaInsertar);
       const { data, error } = await supabase
         .from("usuario")
-        .insert([datosParaInsertar])
-        .select();
+        .select('ci,rol_id_rol,nombre,apellido_paterno,apellido_materno,login_id,correo,telefono,fecha_nac,direccion,carrera_usuario,estado')
+        .eq('ci', String(ci));
 
       if (error) {
         console.error("Error al insertar en Supabase:", error);

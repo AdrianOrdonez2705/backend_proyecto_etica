@@ -1,5 +1,6 @@
 const supabase = require("../config/supabase");
 const EncryptUtils = require("../utils/encrypt");
+const { ejecutar } = require('./auditoriaPrivilegios.service');
 
 const DIAS_MIN = 1;
 const DIAS_MAX = 365;
@@ -84,29 +85,7 @@ async function actualizarConfiguracion(datos, ci) {
 
   const { dias, historial } = validacion.valores;
 
-  const { data, error } = await supabase
-    .from("configuracion_seguridad")
-    .update({
-      dias_vida_contrasenia: dias,
-      historial_contrasenias: historial,
-      actualizado_en: new Date().toISOString(),
-      actualizado_por: String(ci),
-    })
-    .eq("id", 1)
-    .select(SELECT_CONFIGURACION)
-    .maybeSingle();
-
-  if (error) throw error;
-  if (!data) throw errorConfiguracionNoEncontrada();
-
-  const { error: errorPurga } = await supabase.rpc(
-    "purgar_historial_contrasenia",
-    { p_max: historial },
-  );
-
-  if (errorPurga) {
-    console.error("No se pudo purgar el historial:", errorPurga);
-  }
+  const data = await ejecutar('auditar_configuracion', { p_dias: dias, p_historial: historial });
 
   return {
     exito: true,
