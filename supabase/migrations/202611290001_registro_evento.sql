@@ -1,18 +1,14 @@
--- Segunda etapa: coordinar con el despliegue del backend nuevo.
+-- Etapa compatible: conserva los accesos usados por el backend anterior.
 begin;
+set local lock_timeout = '2s';
+set local statement_timeout = '30s';
 grant usage on schema public to service_role;
--- Los intentos operativos no son una vía de lectura alternativa al registro OSI.
-revoke all on public.intento_login, public.bloqueo_login from public, anon, authenticated;
-alter table public.intento_login enable row level security;
-alter table public.intento_login force row level security;
-alter table public.bloqueo_login enable row level security;
-alter table public.bloqueo_login force row level security;
+-- Mientras exista el backend anterior, no alterar sus grants ni RLS operativos.
 grant select, insert, update, delete on public.intento_login, public.bloqueo_login to service_role;
 grant usage, select on public.intento_login_id_seq, public.bloqueo_login_id_seq to service_role;
 grant select on public.usuario, public.rol to service_role;
 do $$ declare f regprocedure; begin
   for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='registrar_intento_login' loop
-    execute format('revoke all on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);
   end loop;
 end $$;
@@ -71,31 +67,18 @@ begin
   return to_jsonb(v_despues);
 end $$;
 
--- También observa asignaciones realizadas por los servicios existentes. No copia filas de usuario.
-create function public.auditar_asignacion_rol() returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
-declare v_actor text; v_correlacion uuid; v_anterior integer;
-begin
-  if tg_op='UPDATE' and new.rol_id_rol is not distinct from old.rol_id_rol then return new; end if;
-  if tg_op='UPDATE' then v_anterior=old.rol_id_rol; end if;
-  v_actor=nullif(current_setting('sixseven.actor',true),'');
-  v_correlacion=coalesce(nullif(current_setting('sixseven.correlacion',true),'')::uuid,gen_random_uuid());
-  insert into public.registro_evento(categoria,tipo_evento,resultado,severidad,origen,actor_ci,recurso_tipo,recurso_id,correlacion_id,metadatos)
-    values('SEGURIDAD','ROL_ASIGNADO','EXITO','INFO','usuario',v_actor,'usuario',new.ci,v_correlacion,jsonb_build_object('rol_anterior',v_anterior,'rol_nuevo',new.rol_id_rol));
-  return new;
-end $$;
-create trigger trg_auditar_asignacion after insert or update of rol_id_rol on public.usuario for each row execute function public.auditar_asignacion_rol();
-
--- Wrapper acotado para conservar los servicios de registro y atribuir la asignación.
+-- Solo el backend nuevo usa este wrapper; creación y evento son atómicos.
 create function public.crear_usuario_auditado(p_usuario jsonb,p_actor text,p_correlacion uuid)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
 declare v_usuario public.usuario;
 begin
   if p_actor is null or p_correlacion is null or not exists(select 1 from public.usuario where ci=p_actor and estado=true) then raise exception 'ACTOR_INVALIDO'; end if;
   if exists(select 1 from public.rol where id_rol=(p_usuario->>'rol_id_rol')::integer and rol='seguridad') then raise exception 'ROL_PROTEGIDO'; end if;
-  perform set_config('sixseven.actor',p_actor,true); perform set_config('sixseven.correlacion',p_correlacion::text,true);
   insert into public.usuario(ci,rol_id_rol,nombre,apellido_paterno,apellido_materno,login_id,correo,telefono,contrasenia,fecha_nac,direccion,experiencia,carrera_usuario,estado)
   values(p_usuario->>'ci',(p_usuario->>'rol_id_rol')::integer,p_usuario->>'nombre',p_usuario->>'apellido_paterno',p_usuario->>'apellido_materno',p_usuario->>'login_id',p_usuario->>'correo',p_usuario->>'telefono',p_usuario->>'contrasenia',(p_usuario->>'fecha_nac')::date,p_usuario->>'direccion',p_usuario->>'experiencia',p_usuario->>'carrera_usuario',true)
   returning * into v_usuario;
+  insert into public.registro_evento(categoria,tipo_evento,resultado,severidad,origen,actor_ci,recurso_tipo,recurso_id,correlacion_id,metadatos)
+    values('SEGURIDAD','ROL_ASIGNADO','EXITO','INFO','usuario',p_actor,'usuario',v_usuario.ci,p_correlacion,jsonb_build_object('rol_anterior',null,'rol_nuevo',v_usuario.rol_id_rol));
   return jsonb_build_object('ci',v_usuario.ci);
 end $$;
 
@@ -110,7 +93,7 @@ begin
   end if;
   return v_cantidad;
 end $$;
-revoke all on function public.auditar_rol(text,integer,text,text,text[],text,uuid), public.auditar_configuracion(integer,integer,text,uuid), public.auditar_asignacion_rol(), public.crear_usuario_auditado(jsonb,text,uuid),public.purgar_registro_evento() from public,anon,authenticated,service_role;
+revoke all on function public.auditar_rol(text,integer,text,text,text[],text,uuid), public.auditar_configuracion(integer,integer,text,uuid), public.crear_usuario_auditado(jsonb,text,uuid),public.purgar_registro_evento() from public,anon,authenticated,service_role;
 grant execute on function public.auditar_rol(text,integer,text,text,text[],text,uuid), public.auditar_configuracion(integer,integer,text,uuid),public.crear_usuario_auditado(jsonb,text,uuid),public.purgar_registro_evento() to service_role;
 notify pgrst,'reload schema';
 commit;

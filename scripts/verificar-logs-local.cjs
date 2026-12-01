@@ -94,16 +94,29 @@ async function principal() {
   comprobar('anon no elimina registro_evento', !!(await anon.from('registro_evento').delete().eq('id', filas[0].id)).error);
   comprobar('service_role no modifica registro_evento', !!(await db.from('registro_evento').update({ resultado: 'FALLO' }).eq('id', filas[0].id)).error);
   comprobar('service_role no elimina registro_evento', !!(await db.from('registro_evento').delete().eq('id', filas[0].id)).error);
-  for (const tabla of ['intento_login', 'bloqueo_login']) comprobar('anon no lee historial operativo: ' + tabla, !!(await anon.from(tabla).select('id').limit(1)).error);
-  comprobar('anon no ejecuta RPC operativa', !!(await anon.rpc('registrar_intento_login', { p_login_id: 'fixture-no-ejecutar', p_usuario_ci: null, p_ip: '192.0.2.1', p_exitoso: false, p_motivo: null, p_ventana_min: 15, p_max_intentos: 3, p_bloqueo_min: 15 })).error);
-  comprobar('RLS y grants efectivos de authenticated y anon', sql("select bool_and(not has_table_privilege(r,t,p)) from unnest(array['anon','authenticated']) r cross join unnest(array['public.registro_evento','public.intento_login','public.bloqueo_login']) t cross join unnest(array['SELECT','INSERT','UPDATE','DELETE']) p;") === 't');
-  comprobar('RLS forzado en las tres tablas', sql("select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname in ('registro_evento','intento_login','bloqueo_login') and c.relrowsecurity and c.relforcerowsecurity;") === '3');
+  for (const tabla of ['intento_login', 'bloqueo_login']) comprobar('Se conserva la lectura operativa anterior: ' + tabla, !(await anon.from(tabla).select('id').limit(1)).error);
+  comprobar('Se conserva la RPC operativa anterior', sql("select bool_and(has_function_privilege('anon',p.oid,'EXECUTE')) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='registrar_intento_login';") === 't');
+  comprobar('Grants efectivos protegen registro_evento de authenticated y anon', sql("select bool_and(not has_table_privilege(r,'public.registro_evento',p)) from unnest(array['anon','authenticated']) r cross join unnest(array['SELECT','INSERT','UPDATE','DELETE']) p;") === 't');
+  comprobar('RLS forzado en registro_evento', sql("select relrowsecurity and relforcerowsecurity from pg_class where oid='public.registro_evento'::regclass;") === 't');
+  comprobar('No se instala trigger de logs en usuarios existentes', sql("select not exists(select 1 from pg_trigger where tgrelid='public.usuario'::regclass and tgname='trg_auditar_asignacion' and not tgisinternal);") === 't');
   comprobar('authenticated tampoco puede ejecutar SELECT directo', sql("begin; set local role authenticated; do $$ begin begin perform id from public.registro_evento limit 1; raise exception 'ACCESO_INESPERADO'; exception when insufficient_privilege then null; end; end $$; rollback; select 'denegado';").endsWith('denegado'));
   comprobar('anon no ejecuta RPC de retención', !!(await anon.rpc('purgar_registro_evento')).error);
   const vencido = { ...filas[0], id: randomUUID(), creado_en: new Date(Date.now() - 31 * 86400000).toISOString(), tipo_evento: 'PRUEBA_RETENCION' };
   assert.ok(!(await db.from('registro_evento').insert(vencido)).error);
   assert.ok(!(await db.rpc('purgar_registro_evento')).error);
   comprobar('Retención interna elimina solo eventos vencidos', !(await db.from('registro_evento').select('id').eq('id', vencido.id)).data.length && (await db.from('registro_evento').select('id').eq('id', filas[0].id)).data.length === 1);
+
+  try {
+    sql("create function public._fallo_asignacion_fixture() returns trigger language plpgsql as $$ begin if new.tipo_evento='ROL_ASIGNADO' then raise exception 'FALLO_SINTETICO'; end if; return new; end $$; revoke all on function public._fallo_asignacion_fixture() from public,anon,authenticated; create trigger _fallo_asignacion_fixture before insert on public.registro_evento for each row execute function public._fallo_asignacion_fixture();");
+    const anterior = await anon.from('usuario').insert({ ci: '90000010', rol_id_rol: fixtures.roles.find(r => r.rol === 'estudiante').id_rol, nombre: 'Fixture', apellido_paterno: 'Anterior', apellido_materno: 'Local', login_id: 'fixture-anterior-90000010', correo: 'anterior90000010@sixseven.local.test', telefono: '00000000', contrasenia: 'fixture-local', fecha_nac: '2000-01-01', direccion: 'Fixture local' });
+    comprobar('Creación anterior funciona aunque falle el registro nuevo', !anterior.error);
+    const fallido = await pedir('/usuarios', { method: 'POST', token: sesion, body: { ci: '90000011', nombre: 'Fixture', apellido_paterno: 'Auditoria', apellido_materno: 'Local', correo: 'fallido90000011@sixseven.local.test', telefono: '00000000', fecha_nac: '2000-01-01', direccion: 'Fixture local', rol_id_rol: fixtures.roles.find(r => r.rol === 'estudiante').id_rol } });
+    comprobar('Creación auditada rechaza fallo del registro', fallido.status >= 500);
+    comprobar('Creación auditada revierte el usuario al fallar el registro', !(await anon.from('usuario').select('ci').eq('ci', '90000011')).data?.length);
+  } finally {
+    sql('drop trigger if exists _fallo_asignacion_fixture on public.registro_evento; drop function if exists public._fallo_asignacion_fixture();');
+    assert.ok(!(await anon.from('usuario').delete().in('ci', ['90000010', '90000011'])).error);
+  }
 
   const creadoUsuario = await pedir('/usuarios', { method: 'POST', token: sesion, body: { ci: '90000005', nombre: 'Fixture', apellido_paterno: 'Auditoria', apellido_materno: 'Local', correo: 'creacion@sixseven.local.test', telefono: '00000000', fecha_nac: '2000-01-01', direccion: 'Fixture local', rol_id_rol: fixtures.roles.find(r => r.rol === 'estudiante').id_rol } });
   try {
