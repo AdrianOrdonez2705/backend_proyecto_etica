@@ -1,11 +1,10 @@
 node_modules/
-supabase/*
-!supabase/migrations/
-!supabase/rollback/
+supabase/
 .env
 src/.env
 src/.env.example
 .opencode/
+AGENTS.md
 MAIL.md
 database.types.ts
 .audit-queue/
