@@ -1,7 +1,7 @@
 const { createHmac, timingSafeEqual } = require('node:crypto');
 const { obtenerClientePrivado } = require('../config/supabasePrivado');
 const { UUID } = require('../utils/auditContext');
-const COLUMNAS_LISTA = 'id,creado_en,categoria,tipo_evento,resultado,severidad,origen,actor_ci,recurso_tipo,recurso_id,correlacion_id';
+const COLUMNAS_LISTA = 'id,creado_en,categoria,tipo_evento,resultado,severidad,origen,actor_ci,recurso_tipo,recurso_id,correlacion_id,ip_origen';
 const COLUMNAS_DETALLE = COLUMNAS_LISTA + ',identificador_hash,ip_hash,metadatos';
 const OPCIONES = {
   categoria: ['SEGURIDAD', 'APLICACION'],
@@ -74,6 +74,14 @@ async function detalle(id) {
   const { data, error } = await obtenerClientePrivado().from('registro_evento').select(COLUMNAS_DETALLE).eq('id', id).maybeSingle();
   if (error) throw new Error('Consulta no disponible');
   if (!data) throw Object.assign(new Error('Registro no encontrado'), { status: 404 });
-  return data;
+  const ids = ['rol_anterior', 'rol_nuevo'].map(c => data.metadatos?.[c]).filter(Number.isSafeInteger);
+  let nombresRoles = {};
+  if (ids.length) {
+    try {
+      const { data: roles, error: errorRoles } = await obtenerClientePrivado().from('rol').select('id_rol,rol').in('id_rol', [...new Set(ids)]);
+      if (!errorRoles) nombresRoles = Object.fromEntries((roles || []).map(r => [String(r.id_rol), r.rol]));
+    } catch { /* Un nombre no disponible no impide consultar el evento. */ }
+  }
+  return { ...data, nombres_roles: nombresRoles };
 }
 module.exports = { listar, detalle, validarFiltros, fechaValida, crearCursor, leerCursor };

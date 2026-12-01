@@ -101,6 +101,8 @@ async function principal() {
   comprobar('No se instala trigger de logs en usuarios existentes', sql("select not exists(select 1 from pg_trigger where tgrelid='public.usuario'::regclass and tgname='trg_auditar_asignacion' and not tgisinternal);") === 't');
   comprobar('authenticated tampoco puede ejecutar SELECT directo', sql("begin; set local role authenticated; do $$ begin begin perform id from public.registro_evento limit 1; raise exception 'ACCESO_INESPERADO'; exception when insufficient_privilege then null; end; end $$; rollback; select 'denegado';").endsWith('denegado'));
   comprobar('anon no ejecuta RPC de retención', !!(await anon.rpc('purgar_registro_evento')).error);
+  comprobar('Funciones anteriores siguen disponibles para el backend previo', sql("select to_regprocedure('public.crear_usuario_auditado(jsonb,text,uuid)') is not null and to_regprocedure('public.auditar_rol(text,integer,text,text,text[],text,uuid)') is not null and to_regprocedure('public.auditar_configuracion(integer,integer,text,uuid)') is not null;") === 't');
+  comprobar('RPC nuevas solo son ejecutables por el servicio', sql("select count(*)=3 and bool_and(has_function_privilege('service_role',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('authenticated',p.oid,'execute')) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('crear_usuario_auditado_v2','auditar_rol_v2','auditar_configuracion_v2');") === 't');
   const vencido = { ...filas[0], id: randomUUID(), creado_en: new Date(Date.now() - 31 * 86400000).toISOString(), tipo_evento: 'PRUEBA_RETENCION' };
   assert.ok(!(await db.from('registro_evento').insert(vencido)).error);
   assert.ok(!(await db.rpc('purgar_registro_evento')).error);
@@ -118,12 +120,24 @@ async function principal() {
     assert.ok(!(await anon.from('usuario').delete().in('ci', ['90000010', '90000011'])).error);
   }
 
+  try {
+    sql("create function public._fallo_usuario_fixture() returns trigger language plpgsql as $$ begin if new.tipo_evento='USUARIO_CREADO' then raise exception 'FALLO_SINTETICO'; end if; return new; end $$; revoke all on function public._fallo_usuario_fixture() from public,anon,authenticated; create trigger _fallo_usuario_fixture before insert on public.registro_evento for each row execute function public._fallo_usuario_fixture();");
+    const fallido = await pedir('/usuarios', { method: 'POST', token: sesion, body: { ci: '90000012', nombre: 'Fixture', apellido_paterno: 'Auditoria', apellido_materno: 'Local', correo: 'fallido90000012@sixseven.local.test', telefono: '00000000', fecha_nac: '2000-01-01', direccion: 'Fixture local', rol_id_rol: fixtures.roles.find(r => r.rol === 'estudiante').id_rol } });
+    comprobar('Fallo del evento usuario revierte la creación', fallido.status >= 500 && !(await anon.from('usuario').select('ci').eq('ci', '90000012')).data?.length);
+    comprobar('Fallo del evento usuario revierte también la asignación de rol', !(await db.from('registro_evento').select('id').eq('tipo_evento', 'ROL_ASIGNADO').eq('correlacion_id', fallido.correlacion)).data?.length);
+  } finally {
+    sql('drop trigger if exists _fallo_usuario_fixture on public.registro_evento; drop function if exists public._fallo_usuario_fixture();');
+    assert.ok(!(await anon.from('usuario').delete().eq('ci', '90000012')).error);
+  }
+
   const creadoUsuario = await pedir('/usuarios', { method: 'POST', token: sesion, body: { ci: '90000005', nombre: 'Fixture', apellido_paterno: 'Auditoria', apellido_materno: 'Local', correo: 'creacion@sixseven.local.test', telefono: '00000000', fecha_nac: '2000-01-01', direccion: 'Fixture local', rol_id_rol: fixtures.roles.find(r => r.rol === 'estudiante').id_rol } });
   try {
     comprobar('Registro de usuario conserva contrato y asignación auditada', creadoUsuario.status === 201 && creadoUsuario.data?.data?.usuario?.ci === '90000005');
     confidenciales.push(creadoUsuario.data.data.contrasenia_inicial, 'creacion@sixseven.local.test');
     const asignacion = await db.from('registro_evento').select('actor_ci,correlacion_id').eq('tipo_evento', 'ROL_ASIGNADO').eq('recurso_id', '90000005').eq('correlacion_id', creadoUsuario.correlacion).single();
     comprobar('Asignación de rol atómica con actor y correlación del servidor', asignacion.data?.actor_ci === osi.ci && asignacion.data.correlacion_id === creadoUsuario.correlacion);
+    const creacion = await db.from('registro_evento').select('actor_ci,recurso_id,ip_origen').eq('tipo_evento', 'USUARIO_CREADO').eq('correlacion_id', creadoUsuario.correlacion).single();
+    comprobar('Usuario creado atribuye actor, afectado e IP local', creacion.data?.actor_ci === osi.ci && creacion.data?.recurso_id === '90000005' && ['127.0.0.1', '::1'].includes(creacion.data?.ip_origen));
   } finally { assert.ok(!(await anon.from('usuario').delete().eq('ci', '90000005')).error); }
   for (const [ruta, ci, rol] of [['/administradores/registro', '90000006', 'administrador'], ['/docentes', '90000007', 'docente'], ['/estudiantes', '90000008', 'estudiante']]) {
     const correo = ci + '@sixseven.local.test';
@@ -157,7 +171,7 @@ async function principal() {
   const respuestas = [];
   for (let i = 0; i < 3; i++) respuestas.push(await pedir('/auth/login', { method: 'POST', body: { login_id: fallos, password: 'IncorrectaSintetica!' } }));
   comprobar('Bloqueo sigue funcionando con cliente privado', respuestas.map(r => r.status).join() === '401,401,429');
-  const mal = await pedir('/auth/login', { method: 'POST', body: { login_id: estudiante.login_id, password: 'IncorrectaSintetica!' } });
+  const mal = await pedir('/auth/login', { method: 'POST', headers: { 'X-Forwarded-For': '203.0.113.42' }, body: { login_id: estudiante.login_id, password: 'IncorrectaSintetica!' } });
   comprobar('Contraseña incorrecta observada sin atribuir actor', mal.status === 401);
   const desafioMfa = await pedir('/auth/login', { method: 'POST', body: { login_id: estudiante.login_id, password: estudiante.password } });
   const codigoMfa = codigoPara(estudiante);
@@ -172,9 +186,10 @@ async function principal() {
   await new Promise(r => setTimeout(r, 1500));
   const { data: eventos, error: errorEventos } = await db.from('registro_evento').select('*').order('creado_en', { ascending: false }).limit(1000); assert.ok(!errorEventos);
   for (const tipoEvento of ['SESION_INICIADA', 'CREDENCIALES_RECHAZADAS', 'CUENTA_BLOQUEADA', 'ACCESO_DENEGADO', 'CIERRE_SOLICITADO', 'PRIVILEGIOS_MODIFICADOS', 'POLITICA_MODIFICADA']) comprobar('Evento persistido: ' + tipoEvento, eventos.some(e => e.tipo_evento === tipoEvento));
+  comprobar('La IP de auditoría ignora la cabecera falsificada', eventos.some(e => e.tipo_evento === 'CREDENCIALES_RECHAZADAS' && e.correlacion_id === mal.correlacion && ['127.0.0.1', '::1'].includes(e.ip_origen)));
   comprobar('Intentos no confirmados no heredan CI', eventos.filter(e => e.tipo_evento === 'CREDENCIALES_RECHAZADAS').every(e => e.actor_ci === null && !!e.identificador_hash));
-  const serializado = JSON.stringify(eventos);
-  comprobar('No persisten contraseña, PIN, token, email, Login ID ni IP en claro', confidenciales.filter(Boolean).every(s => !serializado.includes(s)) && !serializado.includes('IncorrectaSintetica!') && !serializado.includes('127.0.0.1'));
+  const serializado = JSON.stringify(eventos.map(({ ip_origen, ...resto }) => resto));
+  comprobar('No persisten contraseñas, PIN, token, email, Login ID ni IP fuera de su campo', confidenciales.filter(Boolean).every(s => !serializado.includes(s)) && !serializado.includes('IncorrectaSintetica!') && !serializado.includes('127.0.0.1'));
   comprobar('Mutación de privilegios atribuida y correlacionada', eventos.some(e => e.tipo_evento === 'PRIVILEGIOS_MODIFICADOS' && e.actor_ci === osi.ci && e.recurso_id === String(rolId) && e.correlacion_id));
   fs.writeFileSync(path.join(root, 'tmp/local-runtime/stage2-sessions.private.json'), JSON.stringify(sesiones), { mode: 0o600 });
   const reporte = { aprobadas: comprobaciones.length, comprobaciones, escriturasRemotas: 0, correosReales: 0, integracion: 'Express y Supabase locales reales; fallo SQL inyectado y restaurado' };

@@ -10,8 +10,10 @@ const { construirEvento, crearCola } = require('../../services/eventos.service')
 const { validarFiltros, crearCursor, leerCursor } = require('../../services/logs.service');
 const { esTitularUnico } = require('../../services/osi.service');
 const { conContexto, actual } = require('../../utils/auditContext');
+const { normalizarIp, obtenerIpAuditoriaLocal } = require('../../utils/ip');
 const carpetas = [], colas = [];
 const secretoAnterior = process.env.LOG_HASH_SECRET;
+const capturaAnterior = process.env.LOG_IP_LOCAL_ONLY;
 afterEach(async () => {
   colas.splice(0).forEach(c => c.cerrar());
   await Promise.all(carpetas.splice(0).map(c => {
@@ -19,6 +21,7 @@ afterEach(async () => {
     return fs.rm(c, { recursive: true, force: true });
   }));
   if (secretoAnterior === undefined) delete process.env.LOG_HASH_SECRET; else process.env.LOG_HASH_SECRET = secretoAnterior;
+  if (capturaAnterior === undefined) delete process.env.LOG_IP_LOCAL_ONLY; else process.env.LOG_IP_LOCAL_ONLY = capturaAnterior;
 });
 function evento() { process.env.LOG_HASH_SECRET = randomUUID(); return construirEvento('SESION_INICIADA', { actorCi: 'fixture', origen: 'prueba' }); }
 async function cola(opciones) {
@@ -46,6 +49,19 @@ describe('privacidad y atribución', () => {
   it('aísla actores y correlaciones de solicitudes concurrentes', async () => {
     const valores = await Promise.all(['a', 'b'].map(actorCi => conContexto({ actorCi }, async () => { await new Promise(r => setTimeout(r, actorCi === 'a' ? 12 : 1)); return actual().actorCi; })));
     expect(valores).toEqual(['a', 'b']); expect(actual().actorCi).toBeUndefined();
+  });
+  it('valida IPv4 e IPv6 y nunca toma la IP de cabeceras no confiables', () => {
+    expect(normalizarIp('192.0.2.5')).toBe('192.0.2.5');
+    expect(normalizarIp('2001:db8::1')).toBe('2001:db8::1');
+    expect(normalizarIp('::ffff:192.0.2.5')).toBe('192.0.2.5');
+    for (const ip of ['192.0.2.5/24', 'fe80::1%eth0', '127.0.0.1, 192.0.2.5', '999.1.1.1']) expect(normalizarIp(ip)).toBeNull();
+    process.env.LOG_IP_LOCAL_ONLY = 'true';
+    const req = { app: { get: () => false }, socket: { remoteAddress: '::ffff:127.0.0.1' }, headers: { 'x-forwarded-for': '192.0.2.5' } };
+    expect(obtenerIpAuditoriaLocal(req)).toBe('127.0.0.1');
+    expect(obtenerIpAuditoriaLocal({ ...req, app: { get: () => 1 } })).toBeNull();
+    expect(obtenerIpAuditoriaLocal({ ...req, socket: { remoteAddress: '192.0.2.5' } })).toBeNull();
+    delete process.env.LOG_IP_LOCAL_ONLY;
+    expect(obtenerIpAuditoriaLocal(req)).toBeNull();
   });
   it('deniega permisos genéricos, titulares ambiguos/inactivos y tokens limitados', () => {
     const titular = { ci: 'osi-fixture', estado: true, rol: { rol: 'seguridad' } };
@@ -113,6 +129,14 @@ describe('fallos del escritor y recuperación', () => {
     const fila = evento(); await valor.agregar(fila); await vi.waitFor(() => expect(valor.estado().cantidad).toBe(1)); valor.cerrar();
     const escribir = vi.fn(async () => {}); const recuperada = crearCola({ directorio, escribir, advertir: vi.fn() }); colas.push(recuperada);
     await vi.waitFor(() => expect(escribir).toHaveBeenCalledWith(fila));
+    await vi.waitFor(() => expect(recuperada.estado().cantidad).toBe(0));
+  });
+  it('recupera copias anteriores sin campo de IP', async () => {
+    const directorio = await fs.mkdtemp(path.join(os.tmpdir(), 'sixseven-logs-')); carpetas.push(directorio);
+    const anterior = evento(); delete anterior.ip_origen;
+    await fs.writeFile(path.join(directorio, anterior.id + '.json'), JSON.stringify(anterior));
+    const escribir = vi.fn(async () => {}); const recuperada = crearCola({ directorio, escribir, advertir: vi.fn() }); colas.push(recuperada);
+    await vi.waitFor(() => expect(escribir).toHaveBeenCalledWith(anterior));
     await vi.waitFor(() => expect(recuperada.estado().cantidad).toBe(0));
   });
 });
