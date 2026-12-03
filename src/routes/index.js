@@ -1,4 +1,5 @@
 const express = require("express");
+const rateLimit = require("express-rate-limit");
 const estudianteRoutes = require("./estudiante.routes");
 const docenteRoutes = require("./docentes.routes");
 const cursoRoutes = require("./curso.routes");
@@ -20,21 +21,35 @@ const configuracionSeguridadRoutes = require("./configuracionSeguridad.routes");
 
 const router = express.Router();
 
-router.post("/auth/login", authController.login);
-router.post("/auth/verificar-codigo", authController.verificarCodigo);
-router.post("/auth/reenviar-codigo", authController.reenviarCodigo);
+const authPublicLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    exito: false,
+    mensaje: "Demasiados intentos en autenticación o recuperación, intente más tarde.",
+  },
+});
+
+router.post("/auth/login", authPublicLimiter, authController.login);
+router.post("/auth/verificar-codigo", authPublicLimiter, authController.verificarCodigo);
+router.post("/auth/reenviar-codigo", authPublicLimiter, authController.reenviarCodigo);
 router.post("/auth/logout", authController.logout);
 router.get("/auth/verificar", authController.verificarToken);
 router.post(
   "/auth/recuperar-contrasenia",
+  authPublicLimiter,
   recuperacionController.solicitar,
 );
 router.get(
   "/auth/recuperar-contrasenia/verificar",
+  authPublicLimiter,
   recuperacionController.verificarToken,
 );
 router.post(
   "/auth/restablecer-contrasenia",
+  authPublicLimiter,
   recuperacionController.restablecer,
 );
 router.get(
@@ -114,11 +129,13 @@ router.delete(
   administradorController.eliminar,
 );
 
-router.get("/test", (req, res) => {
-  res.json({
-    message: "API funcionando correctamente",
-    timestamp: new Date().toISOString(),
+if (process.env.NODE_ENV !== "production") {
+  router.get("/test", (req, res) => {
+    res.json({
+      message: "API funcionando correctamente",
+      timestamp: new Date().toISOString(),
+    });
   });
-});
+}
 
 module.exports = router;
