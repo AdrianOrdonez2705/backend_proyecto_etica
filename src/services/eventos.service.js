@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { actual, UUID } = require('../utils/auditContext');
 const { obtenerClientePrivado } = require('../config/supabasePrivado');
+const { normalizarIp } = require('../utils/ip');
 
 // Cada productor entrega campos concretos. Nunca copiar req.body, errores o respuestas del proveedor.
 const DEFINICIONES = Object.freeze({
@@ -49,18 +50,19 @@ function construirEvento(tipo, datos = {}, ctx = actual()) {
     actor_ci: datos.actorCi === null ? null : texto(String(datos.actorCi ?? ctx.actorCi ?? ''), 80) || null,
     recurso_tipo: texto(datos.recursoTipo, 40), recurso_id: texto(datos.recursoId == null ? null : String(datos.recursoId), 80),
     correlacion_id: UUID.test(ctx.correlacionId || '') ? ctx.correlacionId : randomUUID(),
-    identificador_hash: hash(datos.identificador), ip_hash: hash(datos.ip ?? ctx.ip), metadatos,
+    identificador_hash: hash(datos.identificador), ip_hash: hash(datos.ip ?? ctx.ip), ip_origen: normalizarIp(ctx.ipOrigen), metadatos,
   };
 }
 
 function eventoValido(evento) {
   const definicion = DEFINICIONES[evento?.tipo_evento];
-  const campos = ['id', 'categoria', 'tipo_evento', 'resultado', 'severidad', 'origen', 'actor_ci', 'recurso_tipo', 'recurso_id', 'correlacion_id', 'identificador_hash', 'ip_hash', 'metadatos'];
+  const campos = ['id', 'categoria', 'tipo_evento', 'resultado', 'severidad', 'origen', 'actor_ci', 'recurso_tipo', 'recurso_id', 'correlacion_id', 'identificador_hash', 'ip_hash', 'ip_origen', 'metadatos'];
   if (!definicion || Object.keys(evento).some(c => !campos.includes(c)) || !UUID.test(evento.id) || !UUID.test(evento.correlacion_id)
     || evento.categoria !== definicion[0] || evento.resultado !== definicion[1] || evento.severidad !== definicion[2]
     || !texto(evento.origen, 80) || !evento.metadatos || Array.isArray(evento.metadatos) || typeof evento.metadatos !== 'object') return false;
   for (const [campo, maximo] of [['actor_ci', 80], ['recurso_tipo', 40], ['recurso_id', 80]]) if (evento[campo] !== null && texto(evento[campo], maximo) === null) return false;
   for (const campo of ['identificador_hash', 'ip_hash']) if (evento[campo] !== null && !/^[0-9a-f]{64}$/.test(evento[campo])) return false;
+  if (evento.ip_origen != null && normalizarIp(evento.ip_origen) !== evento.ip_origen) return false;
   return Object.entries(evento.metadatos).every(([clave, valor]) => definicion[3].includes(clave) &&
     (['cantidad', 'estado_http'].includes(clave) ? Number.isSafeInteger(valor) && valor >= 0 && valor <= 1000000000 : typeof valor === 'string' && valor.length <= 160 && /^[A-Za-z0-9_/:. -]+$/.test(valor)))
     && Buffer.byteLength(JSON.stringify(evento.metadatos)) <= 8192;
