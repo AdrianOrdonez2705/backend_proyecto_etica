@@ -6,7 +6,7 @@ function normalizarIp(valor) {
   return isIP(ip) ? ip : null;
 }
 
-// Solo el lanzador aislado habilita captura; nunca leer cabeceras de cliente.
+// La captura local usa únicamente la dirección de la conexión directa.
 function obtenerIpAuditoriaLocal(req) {
   if (process.env.LOG_IP_LOCAL_ONLY !== 'true' || req.app?.get('trust proxy') !== false) return null;
   let hostname;
@@ -23,4 +23,17 @@ function obtenerIpCliente(req) {
   return ip || "desconocida";
 }
 
-module.exports = { obtenerIpCliente, normalizarIp, obtenerIpAuditoriaLocal };
+function obtenerIpAuditoria(req, env = process.env) {
+  if (env.LOG_IP_LOCAL_ONLY === 'true') return obtenerIpAuditoriaLocal(req);
+  if (env.RENDER !== 'true') return null;
+
+  // La lista debe contener exclusivamente peers verificados del ingreso de Render.
+  const peer = normalizarIp(req.socket?.remoteAddress);
+  const proxies = (env.LOG_IP_RENDER_TRUSTED_PEERS || '').split(',')
+    .map(valor => normalizarIp(valor.trim()));
+  if (!peer || !proxies.includes(peer)) return null;
+
+  return normalizarIp(req.headers?.['cf-connecting-ip']);
+}
+
+module.exports = { obtenerIpCliente, normalizarIp, obtenerIpAuditoriaLocal, obtenerIpAuditoria };

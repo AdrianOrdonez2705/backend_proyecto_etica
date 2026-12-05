@@ -10,7 +10,21 @@ const { construirEvento, crearCola } = require('../../services/eventos.service')
 const { validarFiltros, crearCursor, leerCursor } = require('../../services/logs.service');
 const { esTitularUnico } = require('../../services/osi.service');
 const { conContexto, actual } = require('../../utils/auditContext');
-const { normalizarIp, obtenerIpAuditoriaLocal } = require('../../utils/ip');
+const { normalizarIp, obtenerIpAuditoriaLocal, obtenerIpAuditoria } = require('../../utils/ip');
+
+it('solo usa la IP del borde de Render si el peer está autorizado', () => {
+  const env = { RENDER: 'true', LOG_IP_RENDER_TRUSTED_PEERS: '10.1.2.3' };
+  const req = {
+    socket: { remoteAddress: '::ffff:10.1.2.3' },
+    headers: { 'cf-connecting-ip': '2001:db8::1', 'x-forwarded-for': '192.0.2.5' },
+  };
+  expect(obtenerIpAuditoria(req, env)).toBe('2001:db8::1');
+  expect(obtenerIpAuditoria(req, { RENDER: 'true' })).toBeNull();
+  expect(obtenerIpAuditoria(req, { ...env, RENDER: 'false' })).toBeNull();
+  expect(obtenerIpAuditoria({ ...req, socket: { remoteAddress: '10.1.2.4' } }, env)).toBeNull();
+  expect(obtenerIpAuditoria({ ...req, headers: { 'x-forwarded-for': '192.0.2.5' } }, env)).toBeNull();
+  expect(obtenerIpAuditoria({ ...req, headers: { 'cf-connecting-ip': '192.0.2.5, 192.0.2.6' } }, env)).toBeNull();
+});
 const carpetas = [], colas = [];
 const secretoAnterior = process.env.LOG_HASH_SECRET;
 const capturaAnterior = process.env.LOG_IP_LOCAL_ONLY;
