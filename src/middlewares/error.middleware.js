@@ -1,26 +1,24 @@
+const { mensajeErrorHttp, registrarErrorInterno, mensajePublico, limpiarErrorPublico } = require('../utils/erroresSeguros');
+
 function errorMiddleware(err, req, res, next) {
-  console.error("❌ ERROR:", err);
-
-  const esProduccion = process.env.NODE_ENV === "production";
-  const status = err.status || err.statusCode || 500;
-
-  // En producción no exponer detalles internos de base de datos ni mensajes técnicos 5xx
-  const data = esProduccion
-    ? null
-    : (err.data ??
-      err.errors ??
-      (err.details || err.hint || err.code
-        ? {
-            details: err.details || null,
-            hint: err.hint || null,
-            code: err.code || null,
-          }
-        : null));
-
-  const message =
-    esProduccion && status >= 500
-      ? "Error interno del servidor"
-      : err.message || "Error interno";
+  if (res.headersSent) return next(err);
+  const candidato = Number(err?.status || err?.statusCode);
+  let status = Number.isInteger(candidato) && candidato >= 400 && candidato <= 599 ? candidato : 500;
+  let message;
+  let data = null;
+  if (err?.type === 'entity.parse.failed') {
+    status = 400;
+    message = 'El cuerpo de la solicitud debe ser JSON válido';
+  } else if (err?.type === 'entity.too.large') {
+    status = 413;
+    message = 'La solicitud supera el tamaño permitido';
+  } else if (status >= 500) {
+    registrarErrorInterno(err);
+    message = mensajeErrorHttp(status);
+  } else {
+    message = mensajePublico(err?.message, 'Solicitud no válida');
+    data = limpiarErrorPublico(err?.data ?? err?.errors ?? null);
+  }
 
   return res.status(status).json({
     success: false,

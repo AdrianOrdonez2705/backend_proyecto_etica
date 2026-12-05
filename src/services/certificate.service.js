@@ -4,6 +4,7 @@ const {
   verificarConfig,
 } = require("../utils/brevoMailer");
 const { hoyISO } = require("./inscripcion.service");
+const { errorOperacion } = require('../utils/erroresSeguros');
 
 function mailConfigurado() {
   try {
@@ -37,7 +38,7 @@ async function emitirCertificadosCurso(idMateria, estudiantes) {
       status.pdf_generado = true;
 
       if (!configMail) {
-        status.error = "BREVO_API_KEY / BREVO_SENDER_EMAIL no configurado";
+        status.error = 'El servicio de correo no está disponible';
         resultados.push(status);
         continue;
       }
@@ -53,8 +54,7 @@ async function emitirCertificadosCurso(idMateria, estudiantes) {
       status.email_enviado = true;
       require('./procesoAuditado.service').confirmarEtapa('CERTIFICADO_ENVIADO', 'materia', String(idMateria), 1);
     } catch (err) {
-      console.error('No se pudo completar un certificado.');
-      status.error = err.message;
+      status.error = errorOperacion(err, 'No se pudo generar o enviar el certificado');
     }
 
     resultados.push(status);

@@ -1,4 +1,5 @@
 const supabase = require("../config/supabase");
+const { errorOperacion } = require('../utils/erroresSeguros');
 
 function makeError(status, message, data = null) {
   const err = new Error(message);
@@ -590,7 +591,7 @@ async function crearInscripcion(ci_estudiante, payload) {
       .single();
 
     if (detErr) {
-      errores.push({ materia: id, error: detErr.message });
+      errores.push({ materia: id, error: errorOperacion(detErr, 'No se pudo inscribir la materia') });
       continue;
     }
 
@@ -904,7 +905,7 @@ async function actualizarEstadosAcademicos() {
           tipo: "corregir_retirada",
           inscripcion: mat.inscripcion_id_inscripcion,
           materia: mat.materia_id_materia,
-          error: updErr.message,
+          error: errorOperacion(updErr, 'No se pudo actualizar el estado académico'),
         });
       } else {
         resultados.retiradas_corregidas++;
@@ -941,7 +942,7 @@ async function actualizarEstadosAcademicos() {
           tipo: "activar",
           inscripcion: mat.inscripcion_id_inscripcion,
           materia: mat.materia_id_materia,
-          error: updErr.message,
+          error: errorOperacion(updErr, 'No se pudo actualizar el estado académico'),
         });
       } else {
         resultados.activadas++;
@@ -1016,7 +1017,7 @@ async function actualizarEstadosAcademicos() {
             tipo: "finalizar",
             inscripcion: mat.inscripcion_id_inscripcion,
             materia: mat.materia_id_materia,
-            error: updErr.message,
+            error: errorOperacion(updErr, 'No se pudo actualizar el estado académico'),
           });
         } else {
           resultados.finalizadas++;
@@ -1028,7 +1029,7 @@ async function actualizarEstadosAcademicos() {
           tipo: "finalizar",
           inscripcion: mat.inscripcion_id_inscripcion,
           materia: mat.materia_id_materia,
-          error: err.message,
+          error: errorOperacion(err, 'No se pudo actualizar el estado académico'),
         });
       }
     }

@@ -132,7 +132,7 @@ class AdministradorService {
         console.error("Error al insertar en Supabase:", error);
         return {
           exito: false,
-          errores: ["Error en la base de datos: " + error.message],
+          errores: ['No se pudo completar la operación'],
           mensaje: "Error al registrar administrador",
         };
       }
@@ -341,7 +341,7 @@ class AdministradorService {
         console.error("Error al actualizar en Supabase:", error);
         return {
           exito: false,
-          errores: ["Error en la base de datos: " + error.message],
+          errores: ['No se pudo completar la operación'],
           mensaje: "Error al actualizar administrador",
         };
       }
@@ -409,7 +409,7 @@ class AdministradorService {
         console.error("Error al eliminar administrador:", error);
         return {
           exito: false,
-          errores: ["Error en la base de datos: " + error.message],
+          errores: ['No se pudo completar la operación'],
           mensaje: "Error al eliminar administrador",
         };
       }

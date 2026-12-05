@@ -1,4 +1,5 @@
 const supabase = require("../config/supabase");
+const { errorOperacion } = require('../utils/erroresSeguros');
 const EncryptUtils = require("../utils/encrypt");
 const LoginId = require("../utils/loginId");
 const PasswordUtils = require("../utils/password");
@@ -698,7 +699,7 @@ class DocenteService {
               id_estudiante,
               nombre,
               id_nota,
-              error: "Error al actualizar la nota: " + errorUpdate.message,
+              error: errorOperacion(errorUpdate, 'No se pudo actualizar la nota'),
             });
             continue;
           }

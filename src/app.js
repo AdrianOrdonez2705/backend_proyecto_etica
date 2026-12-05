@@ -1,7 +1,8 @@
 const path = require("path");
 const express = require("express");
 const cors = require("cors");
-const helmet = require("helmet");
+const { seguridadHttpMiddleware } = require('./middlewares/seguridadHttp.middleware');
+const { respuestaSeguraMiddleware } = require('./middlewares/respuestaSegura.middleware');
 const rateLimit = require("express-rate-limit");
 require("dotenv").config();
 require("dotenv").config({ path: path.resolve(__dirname, ".env") });
@@ -33,9 +34,9 @@ const apiLimiter = rateLimit({
   },
 });
 
-app.use(helmet());
+app.use(seguridadHttpMiddleware);
 app.use(require('./middlewares/auditoria.middleware').auditoriaMiddleware);
-app.use(express.json({ limit: "100kb" }));
+app.use(respuestaSeguraMiddleware);
 app.use(
   cors({
     origin: corsOrigin,
@@ -43,6 +44,7 @@ app.use(
     exposedHeaders: ['X-Request-Id'],
   }),
 );
+app.use(express.json({ limit: "100kb" }));
 
 app.get("/", (req, res) => {
   res.json({
@@ -51,8 +53,6 @@ app.get("/", (req, res) => {
 });
 
 app.use("/api", apiLimiter, routes);
-
-app.use(errorMiddleware);
 
 const { enviarCorreo } = require("./utils/brevoMailer");
 const {
@@ -117,6 +117,9 @@ if (process.env.NODE_ENV !== "production") {
     },
   );
 }
+
+// Debe quedar después de todas las rutas, incluidas las de desarrollo.
+app.use(errorMiddleware);
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {

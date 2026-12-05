@@ -106,8 +106,8 @@ describe("utils/dbErrors - respuestaFalloDb", () => {
       mensaje: "Error de base de datos",
     });
     expect(respuesta.errores).toHaveLength(1);
-    expect(respuesta.errores[0]).toContain("PGRST116");
-    expect(respuesta.errores[0]).toContain("0 rows");
+    expect(respuesta.errores).toEqual(['No se pudo completar la operación']);
+    expect(JSON.stringify(respuesta)).not.toMatch(/PGRST116|0 rows/);
   });
 
   it("devuelve la respuesta de conectividad para errores de red", () => {
@@ -117,8 +117,8 @@ describe("utils/dbErrors - respuestaFalloDb", () => {
       exito: false,
       mensaje: "Error de conectividad con la base de datos",
     });
-    expect(respuesta.errores[0]).toContain("ECONNREFUSED");
-    expect(respuesta.errores[0]).toContain("SUPABASE_URL");
+    expect(respuesta.errores[0]).toContain('Servicio temporalmente no disponible');
+    expect(JSON.stringify(respuesta)).not.toMatch(/ECONNREFUSED|SUPABASE_URL/);
   });
 
   it("devuelve null para errores no relacionados con la base de datos", () => {
@@ -126,14 +126,14 @@ describe("utils/dbErrors - respuestaFalloDb", () => {
     expect(dbErrors.respuestaFalloDb(null)).toBeNull();
   });
 
-  it("trunca el detalle del error a 300 caracteres", () => {
+  it("descarta completamente el detalle técnico, aunque sea extenso", () => {
     const mensaje = "x".repeat(500);
     const respuesta = dbErrors.respuestaFalloDb({
       code: "PGRST116",
       message: mensaje,
     });
 
-    const detalle = respuesta.errores[0].split("): ")[1];
-    expect(detalle.length).toBeLessThanOrEqual(300);
+    expect(respuesta.errores).toEqual(['No se pudo completar la operación']);
+    expect(JSON.stringify(respuesta)).not.toContain('x'.repeat(20));
   });
 });

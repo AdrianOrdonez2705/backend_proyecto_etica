@@ -32,7 +32,7 @@ class ConfiguracionSeguridadController {
         return res.status(404).json({
           exito: false,
           mensaje: error.message,
-          errores: ["Ejecuta NEW_QUERIES.md para crear la configuración"],
+          errores: ['La configuración de seguridad no está disponible. Contacta al administrador.'],
         });
       }
 
