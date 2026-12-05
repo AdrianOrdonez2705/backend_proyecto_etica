@@ -2,10 +2,12 @@ const { createClient } = require('@supabase/supabase-js');
 
 let cliente;
 function validarConfiguracionPrivada() {
-  for (const clave of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'LOG_HASH_SECRET', 'JWT_SECRET']) {
+  for (const clave of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'LOG_HASH_SECRET', 'JWT_SECRET', 'JWT_CAMBIO_SECRET']) {
     if (!process.env[clave]?.trim()) throw new Error(`Falta configuración del servidor: ${clave}`);
   }
   if (process.env.LOG_HASH_SECRET.length < 32) throw new Error('LOG_HASH_SECRET requiere al menos 32 caracteres');
+  if (process.env.JWT_CAMBIO_SECRET.length < 32) throw new Error('JWT_CAMBIO_SECRET requiere al menos 32 caracteres');
+  if (process.env.JWT_CAMBIO_SECRET === process.env.JWT_SECRET) throw new Error('JWT_CAMBIO_SECRET debe ser distinto de JWT_SECRET');
 }
 
 function obtenerClientePrivado() {

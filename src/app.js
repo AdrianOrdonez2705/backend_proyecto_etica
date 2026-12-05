@@ -1,11 +1,15 @@
 const path = require("path");
+const fs = require("fs");
+// Única carga de variables de entorno: backend/src/.env y, si no existe, la raíz del backend.
+const rutaEnv = path.resolve(__dirname, ".env");
+require("dotenv").config(fs.existsSync(rutaEnv) ? { path: rutaEnv } : {});
+
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
-require("dotenv").config();
-require("dotenv").config({ path: path.resolve(__dirname, ".env") });
 require('./config/supabasePrivado').validarConfiguracionPrivada();
+const { trustProxy } = require("./config/entorno");
 
 const routes = require("./routes/index");
 const { errorMiddleware } = require("./middlewares/error.middleware");
@@ -16,7 +20,7 @@ const {
 const app = express();
 
 app.disable("x-powered-by");
-app.set("trust proxy", process.env.TRUST_PROXY === "false" ? false : 1);
+app.set("trust proxy", trustProxy());
 
 const corsOrigin = (
   process.env.VERCEL_API_URL || "http://localhost:5173"
@@ -53,70 +57,6 @@ app.get("/", (req, res) => {
 app.use("/api", apiLimiter, routes);
 
 app.use(errorMiddleware);
-
-const { enviarCorreo } = require("./utils/brevoMailer");
-const {
-  verificarAutenticacion,
-  verificarPermisoCodigo,
-} = require("./middlewares/auth.middleware");
-
-if (process.env.NODE_ENV !== "production") {
-  app.get(
-    "/test-mail-simple",
-    verificarAutenticacion,
-    verificarPermisoCodigo("usuarios.listar"),
-    async (req, res) => {
-      try {
-        const fecha = new Date().toISOString();
-
-        const info = await enviarCorreo({
-          to: "fabriadri2705@gmail.com",
-          subject: "Prueba de correo con Brevo + Puppeteer",
-          text: "Correo de prueba enviado con la API de Brevo.",
-          html: `
-            <div style="font-family: Arial, sans-serif; color: #222;">
-              <h2 style="color: #1a7a8a;">Six Seven Academy</h2>
-              <p>Este es un correo de prueba enviado con la API de Brevo.</p>
-              <p>El PDF adjunto fue generado con Puppeteer.</p>
-              <p style="color: #666; font-size: 12px;">Fecha: ${fecha}</p>
-            </div>
-          `,
-          pdfHtml: `
-            <!doctype html>
-            <html lang="es">
-              <head>
-                <meta charset="utf-8" />
-                <style>
-                  body { font-family: Arial, sans-serif; padding: 32px; color: #111; }
-                  h1 { color: #1a7a8a; }
-                </style>
-              </head>
-              <body>
-                <h1>Prueba de PDF</h1>
-                <p>Este PDF fue generado con Puppeteer y adjuntado mediante Brevo.</p>
-                <p>Fecha: ${fecha}</p>
-              </body>
-            </html>
-          `,
-          filename: "prueba-brevo-puppeteer.pdf",
-        });
-
-        return res.status(200).json({
-          success: true,
-          message: "Correo de prueba enviado con Brevo",
-          messageId: info.messageId,
-          accepted: info.accepted,
-        });
-      } catch (err) {
-        console.error("ERROR MAIL:", err);
-        return res.status(err.status || 500).json({
-          success: false,
-          message: err.message,
-        });
-      }
-    },
-  );
-}
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {

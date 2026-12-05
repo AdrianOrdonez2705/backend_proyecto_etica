@@ -1,4 +1,4 @@
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 const service = require("../services/cursoExtracurricular.service");
 
 function httpError(status, message, data = null) {
@@ -57,7 +57,7 @@ function validarPayloadCrear(p) {
 }
 
 async function validarFKs(payload) {
-  const { data: aula, error: aulaErr } = await supabase
+  const { data: aula, error: aulaErr } = await obtenerClientePrivado()
     .from("aula")
     .select("id_aula")
     .eq("id_aula", Number(payload.aula_id_aula))
@@ -69,7 +69,7 @@ async function validarFKs(payload) {
       errores: ["aula_id_aula inválido (no existe)"],
     });
 
-  const { data: usuario, error: userErr } = await supabase
+  const { data: usuario, error: userErr } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci")
     .eq("ci", String(payload.usuario_ci))
@@ -83,7 +83,7 @@ async function validarFKs(payload) {
 }
 
 async function existeDuplicadoNombreExtra(nombre, exceptId = null) {
-  let q = supabase
+  let q = obtenerClientePrivado()
     .from("materia")
     .select("id_materia")
     .ilike("nombre", nombre)
@@ -98,7 +98,7 @@ async function existeDuplicadoNombreExtra(nombre, exceptId = null) {
 }
 
 async function existePorId(id_materia) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .select("id_materia")
     .eq("id_materia", String(id_materia))

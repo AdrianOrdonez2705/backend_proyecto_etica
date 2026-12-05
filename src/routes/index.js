@@ -19,6 +19,9 @@ const permisoRoutes = require("./permiso.routes");
 const usuarioRoutes = require("./usuario.routes");
 const configuracionSeguridadRoutes = require("./configuracionSeguridad.routes");
 
+const { validarParametros } = require("../middlewares/validarParametros.middleware");
+const PasswordUtils = require("../utils/password");
+const { esDesarrollo } = require("../config/entorno");
 const router = express.Router();
 
 const authPublicLimiter = rateLimit({
@@ -52,6 +55,17 @@ router.post(
   authPublicLimiter,
   recuperacionController.restablecer,
 );
+// Política de contraseñas: única fuente en utils/password.js.
+router.get("/auth/politica-contrasenia", authPublicLimiter, (req, res) => {
+  res.json({
+    exito: true,
+    data: {
+      longitud_minima: PasswordUtils.LONGITUD_MINIMA,
+      especiales: PasswordUtils.ESPECIALES,
+    },
+  });
+});
+
 router.get(
   "/auth/permisos",
   authMiddleware.verificarAutenticacion,
@@ -107,6 +121,7 @@ router.use("/certificados", certificateRoutes);
 
 router.use("/configuracion-seguridad", configuracionSeguridadRoutes);
 router.use('/logs', require('./logs.routes'));
+router.use("/aprobaciones", require("./aprobacion.routes"));
 
 router.get(
   "/administradores",
@@ -118,6 +133,7 @@ router.get(
 router.patch(
   "/administradores/:ci",
   authMiddleware.verificarAutenticacion,
+  validarParametros({ ci: "ci" }),
   authMiddleware.verificarPermisoCodigo("usuarios.editar"),
   administradorController.actualizarParcial,
 );
@@ -125,11 +141,12 @@ router.patch(
 router.delete(
   "/administradores/:ci",
   authMiddleware.verificarAutenticacion,
+  validarParametros({ ci: "ci" }),
   authMiddleware.verificarPermisoCodigo("usuarios.eliminar"),
   administradorController.eliminar,
 );
 
-if (process.env.NODE_ENV !== "production") {
+if (esDesarrollo) {
   router.get("/test", (req, res) => {
     res.json({
       message: "API funcionando correctamente",

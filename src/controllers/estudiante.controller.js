@@ -1,4 +1,5 @@
 const service = require("../services/estudiante.service");
+const { verificarObjetivoNoProtegido } = require("../utils/objetivoProtegido");
 
 async function registrarEstudiante(req, res, next) {
   try {
@@ -44,6 +45,7 @@ async function obtenerEstudiantePorCI(req, res, next) {
 
 async function actualizarEstudiante(req, res, next) {
   try {
+    await verificarObjetivoNoProtegido(req.usuario.ci, req.params.ci);
     const updated = await service.updateStudent(req.params.ci, req.body);
     res.status(200).json({
       success: true,
@@ -57,6 +59,7 @@ async function actualizarEstudiante(req, res, next) {
 
 async function eliminarEstudiante(req, res, next) {
   try {
+    await verificarObjetivoNoProtegido(req.usuario.ci, req.params.ci);
     const result = await service.deleteStudent(req.params.ci);
     res.status(200).json({
       success: true,

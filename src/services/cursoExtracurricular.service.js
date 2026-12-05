@@ -1,4 +1,4 @@
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 
 function httpError(status, message, data = null) {
   const e = new Error(message);
@@ -63,7 +63,7 @@ function validarPayloadCrear(p) {
 }
 
 async function validarFKs(payload) {
-  const { data: aula, error: aulaErr } = await supabase
+  const { data: aula, error: aulaErr } = await obtenerClientePrivado()
     .from("aula")
     .select("id_aula")
     .eq("id_aula", Number(payload.aula_id_aula))
@@ -76,7 +76,7 @@ async function validarFKs(payload) {
     });
   }
 
-  const { data: usuario, error: userErr } = await supabase
+  const { data: usuario, error: userErr } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci, estado, rol!inner(rol)")
     .eq("ci", String(payload.usuario_ci))
@@ -93,7 +93,7 @@ async function validarFKs(payload) {
 }
 
 async function existeDuplicadoNombreExtra(nombre) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .select("id_materia")
     .ilike("nombre", nombre)
@@ -107,7 +107,7 @@ async function existeDuplicadoNombreExtra(nombre) {
 }
 
 async function existeDuplicadoCodigoExtra(codigo, exceptoId = null) {
-  let q = supabase
+  let q = obtenerClientePrivado()
     .from("materia")
     .select("id_materia")
     .eq("codigo", String(codigo).trim())
@@ -173,7 +173,7 @@ async function crear(payload) {
     estado: true,
   };
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .insert([insertData])
     .select(SELECT_CURSO_EXTRA)
@@ -184,7 +184,7 @@ async function crear(payload) {
 }
 
 async function listar() {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .select(SELECT_CURSO_EXTRA)
     .eq("tipo", "EXTRACURRICULAR")
@@ -197,7 +197,7 @@ async function listar() {
 }
 
 async function obtenerPorId(id) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .select(SELECT_CURSO_EXTRA)
     .eq("id_materia", String(id))
@@ -288,7 +288,7 @@ async function actualizar(id, payload) {
   if (updates.usuario_ci !== undefined)
     updates.usuario_ci = String(updates.usuario_ci);
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .update(updates)
     .eq("id_materia", String(id))
@@ -302,7 +302,7 @@ async function actualizar(id, payload) {
 async function eliminar(id) {
   await obtenerPorId(id);
 
-  const { error } = await supabase
+  const { error } = await obtenerClientePrivado()
     .from("materia")
     .update({ estado: false })
     .eq("id_materia", String(id));

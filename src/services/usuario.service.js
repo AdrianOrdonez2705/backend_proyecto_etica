@@ -1,4 +1,3 @@
-const supabase = require("../config/supabase");
 const EncryptUtils = require("../utils/encrypt");
 const LoginId = require("../utils/loginId");
 const PasswordUtils = require("../utils/password");
@@ -8,6 +7,8 @@ const intentosLogin = require("./loginAttempt.service");
 const { obtenerClientePrivado } = require('../config/supabasePrivado');
 const { registrarEvento } = require('./eventos.service');
 const { crearUsuarioAuditado } = require('./auditoriaPrivilegios.service');
+const { invalidarSesiones } = require('./sesion.service');
+const { procesarCambioCorreo, correoCambio } = require('./cambioCorreo.service');
 
 const SELECT_USUARIO_LISTA = `
   ci,
@@ -28,6 +29,22 @@ const SELECT_USUARIO_LISTA = `
   )
 `;
 
+// Privacidad por defecto: el listado masivo no expone teléfono, dirección ni fecha de nacimiento.
+const SELECT_LISTADO = `
+  ci,
+  login_id,
+  nombre,
+  apellido_paterno,
+  apellido_materno,
+  correo,
+  estado,
+  rol_id_rol,
+  rol:rol_id_rol (
+    id_rol,
+    rol
+  )
+`;
+
 function errorConEstado(status, mensaje) {
   const err = new Error(mensaje);
   err.status = status;
@@ -35,7 +52,7 @@ function errorConEstado(status, mensaje) {
 }
 
 async function existeLoginId(loginId) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci")
     .eq("login_id", loginId)
@@ -84,7 +101,7 @@ async function crearUsuario(datos) {
     throw errorConEstado(400, validacion.errores.join(". "));
   }
 
-  const { data: rol, error: errorRol } = await supabase
+  const { data: rol, error: errorRol } = await obtenerClientePrivado()
     .from("rol")
     .select("id_rol, rol")
     .eq("id_rol", Number(datos.rol_id_rol))
@@ -102,7 +119,7 @@ async function crearUsuario(datos) {
     );
   }
 
-  const { data: existeCi, error: errorCi } = await supabase
+  const { data: existeCi, error: errorCi } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci")
     .eq("ci", String(datos.ci))
@@ -113,7 +130,7 @@ async function crearUsuario(datos) {
     throw errorConEstado(409, "Ya existe un usuario con ese carnet de identidad");
   }
 
-  const { data: existeCorreo, error: errorCorreo } = await supabase
+  const { data: existeCorreo, error: errorCorreo } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci")
     .eq("correo", datos.correo)
@@ -159,7 +176,7 @@ async function crearUsuario(datos) {
         carrera_usuario: null,
         estado: true,
   });
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from('usuario')
     .select(SELECT_USUARIO_LISTA)
     .eq('ci', String(datos.ci))
@@ -175,9 +192,9 @@ async function crearUsuario(datos) {
 }
 
 async function listarUsuarios() {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
-    .select(SELECT_USUARIO_LISTA)
+    .select(SELECT_LISTADO)
     .eq("estado", true)
     .order("nombre", { ascending: true });
 
@@ -186,7 +203,7 @@ async function listarUsuarios() {
 }
 
 async function obtenerUsuario(ci) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .select(SELECT_USUARIO_LISTA)
     .eq("ci", String(ci))
@@ -222,7 +239,7 @@ async function editarUsuario(ci, body) {
       throw errorConEstado(400, "El correo electrónico no es válido");
     }
 
-    const { data: correoTomado, error: errorCorreo } = await supabase
+    const { data: correoTomado, error: errorCorreo } = await obtenerClientePrivado()
       .from("usuario")
       .select("ci")
       .eq("correo", validos.correo)
@@ -237,7 +254,7 @@ async function editarUsuario(ci, body) {
     }
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .update(validos)
     .eq("ci", String(ci))
@@ -245,11 +262,14 @@ async function editarUsuario(ci, body) {
     .single();
 
   if (error) throw error;
+  if (correoCambio(existente.correo, validos.correo)) {
+    await procesarCambioCorreo({ ci, correoAnterior: existente.correo });
+  }
   return (await marcarBloqueados([data]))[0];
 }
 
 async function eliminarUsuario(ci) {
-  const { data: usuario, error: errorBuscar } = await supabase
+  const { data: usuario, error: errorBuscar } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci, rol:rol_id_rol (rol)")
     .eq("ci", String(ci))
@@ -268,12 +288,13 @@ async function eliminarUsuario(ci) {
     );
   }
 
-  const { error } = await supabase
+  const { error } = await obtenerClientePrivado()
     .from("usuario")
     .update({ estado: false })
     .eq("ci", String(ci));
 
   if (error) throw error;
+  await invalidarSesiones(ci);
   return { eliminado: true, ci: String(ci) };
 }
 
@@ -290,7 +311,7 @@ async function verAcademico(ci) {
   };
 
   if (nombreRol === "estudiante") {
-    const { data: inscripciones, error } = await supabase
+    const { data: inscripciones, error } = await obtenerClientePrivado()
       .from("inscripcion")
       .select(
         `
@@ -314,7 +335,7 @@ async function verAcademico(ci) {
   }
 
   if (nombreRol === "docente") {
-    const { data: materias, error } = await supabase
+    const { data: materias, error } = await obtenerClientePrivado()
       .from("materia")
       .select("id_materia, nombre, tipo, dia, hora_inicio, hora_fin")
       .eq("usuario_ci", String(ci));

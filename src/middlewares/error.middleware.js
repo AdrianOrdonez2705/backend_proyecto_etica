@@ -1,10 +1,14 @@
+const { esEntornoDesarrollo } = require("../config/entorno");
+
 function errorMiddleware(err, req, res, next) {
   console.error("❌ ERROR:", err);
 
-  const esProduccion = process.env.NODE_ENV === "production";
+  // Falla segura: los detalles solo se exponen en desarrollo explícito.
+  // Se evalúa en cada llamada para respetar el NODE_ENV vigente.
+  const esProduccion = !esEntornoDesarrollo();
   const status = err.status || err.statusCode || 500;
 
-  // En producción no exponer detalles internos de base de datos ni mensajes técnicos 5xx
+  // Fuera de desarrollo no exponer detalles internos de base de datos ni mensajes técnicos 5xx
   const data = esProduccion
     ? null
     : (err.data ??

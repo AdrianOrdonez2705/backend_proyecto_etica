@@ -6,6 +6,7 @@ const {
   verificarPermisoCodigo,
 } = require("../middlewares/auth.middleware");
 
+const { validarParametros } = require("../middlewares/validarParametros.middleware");
 const router = Router();
 
 router.get(
@@ -18,6 +19,7 @@ router.get(
 router.get(
   "/materias/:id",
   verificarAutenticacion,
+  validarParametros({ id: "entero" }),
   verificarPermisoCodigo("oferta.ver"),
   controller.obtenerDetalleMateria,
 );
@@ -32,6 +34,7 @@ router.get(
 router.get(
   "/extracurriculares/:id",
   verificarAutenticacion,
+  validarParametros({ id: "entero" }),
   verificarPermisoCodigo("oferta.ver"),
   controller.obtenerDetalleExtracurricular,
 );
@@ -60,6 +63,7 @@ router.get(
 router.patch(
   "/:inscripcionId/materias/:materiaId/retirar",
   verificarAutenticacion,
+  validarParametros({ inscripcionId: "entero", materiaId: "entero" }),
   verificarPermisoCodigo("inscripcion.retirar"),
   controller.retirarMateria,
 );

@@ -1,143 +1,154 @@
 const jwt = require("jsonwebtoken");
-require("dotenv").config();
+const sesionService = require("../services/sesion.service");
 
 const JWT_SECRET = process.env.JWT_SECRET;
+const JWT_CAMBIO_SECRET = process.env.JWT_CAMBIO_SECRET;
 const JWT_EXPIRES_IN = "24h";
 const JWT_CAMBIO_EXPIRES_IN = "10m";
+const ISSUER = "sixseven-backend";
+const AUDIENCIA_SESION = "sesion";
+const AUDIENCIA_CAMBIO = "cambio_contrasenia";
 
-if (!process.env.JWT_SECRET) {
-  throw new Error('JWT_SECRET es obligatorio');
+// Solo se acepta "Bearer <header>.<payload>.<firma>" (base64url).
+const BEARER_REGEX =
+  /^Bearer ([A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+)$/;
+
+if (!JWT_SECRET) {
+  throw new Error("JWT_SECRET es obligatorio");
+}
+if (!JWT_CAMBIO_SECRET || JWT_CAMBIO_SECRET.length < 32) {
+  throw new Error("JWT_CAMBIO_SECRET es obligatorio y requiere al menos 32 caracteres");
+}
+if (JWT_CAMBIO_SECRET === JWT_SECRET) {
+  throw new Error("JWT_CAMBIO_SECRET debe ser distinto de JWT_SECRET");
+}
+
+function responderNoAutorizado(res, errores, codigo) {
+  const cuerpo = { exito: false, mensaje: "No autorizado", errores };
+  if (codigo) cuerpo.codigo = codigo;
+  return res.status(401).json(cuerpo);
+}
+
+function verificarCon(token, secreto, audiencia) {
+  try {
+    if (typeof token !== "string" || !token) return null;
+    const decoded = jwt.verify(token, secreto, {
+      algorithms: ["HS256"],
+      audience: audiencia,
+      issuer: ISSUER,
+    });
+    // `alcance` se mantiene por compatibilidad y como segunda comprobación.
+    if (decoded.alcance !== audiencia) return null;
+    return decoded;
+  } catch (error) {
+    return null;
+  }
+}
+
+async function sesionVigente(decoded) {
+  try {
+    return (await sesionService.validarSesion(decoded)) === true;
+  } catch (error) {
+    // Falla cerrada: si no se puede revalidar, la sesión no es válida.
+    return false;
+  }
 }
 
 class JwtUtils {
+  static extraerBearer(req) {
+    const cabecera = req?.headers?.authorization;
+    if (typeof cabecera !== "string") return null;
+    const coincidencia = BEARER_REGEX.exec(cabecera);
+    return coincidencia ? coincidencia[1] : null;
+  }
+
   static generarToken(usuario) {
     try {
-      const payload = {
-        ci: usuario.ci,
-        correo: usuario.correo,
-        nombre: usuario.nombre,
-        rol: usuario.rol,
-        alcance: "sesion",
-      };
-
-      const token = jwt.sign(payload, JWT_SECRET, {
+      return jwt.sign({ ci: usuario.ci, alcance: AUDIENCIA_SESION }, JWT_SECRET, {
         expiresIn: JWT_EXPIRES_IN,
+        audience: AUDIENCIA_SESION,
+        issuer: ISSUER,
       });
-
-      return token;
     } catch (error) {
-      console.error("Error al generar token:", error);
+      console.error("Error al generar token:", error.message);
       throw new Error("Error al generar token de autenticación");
     }
   }
 
   static generarTokenCambioContrasenia(usuario) {
     try {
-      const payload = {
-        ci: usuario.ci,
-        correo: usuario.correo,
-        nombre: usuario.nombre,
-        rol: usuario.rol,
-        alcance: "cambio_contrasenia",
-        pwd_ts: usuario.contrasenia_actualizada_en,
-      };
-
-      return jwt.sign(payload, JWT_SECRET, {
-        expiresIn: JWT_CAMBIO_EXPIRES_IN,
-      });
+      return jwt.sign(
+        {
+          ci: usuario.ci,
+          alcance: AUDIENCIA_CAMBIO,
+          pwd_ts: usuario.contrasenia_actualizada_en,
+        },
+        JWT_CAMBIO_SECRET,
+        {
+          expiresIn: JWT_CAMBIO_EXPIRES_IN,
+          audience: AUDIENCIA_CAMBIO,
+          issuer: ISSUER,
+        },
+      );
     } catch (error) {
-      console.error("Error al generar token de cambio de contraseña:", error);
+      console.error("Error al generar token de cambio de contraseña:", error.message);
       throw new Error("Error al generar token de autenticación");
     }
   }
 
-  static verificarToken(token) {
-    try {
-      const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
-      return decoded;
-    } catch (error) {
-      console.error("Error al verificar token:", error);
-      return null;
-    }
+  static verificarTokenSesion(token) {
+    return verificarCon(token, JWT_SECRET, AUDIENCIA_SESION);
   }
 
-  static verificarTokenMiddleware(req, res, next) {
-    const authHeader = req.headers.authorization;
+  static verificarTokenCambio(token) {
+    return verificarCon(token, JWT_CAMBIO_SECRET, AUDIENCIA_CAMBIO);
+  }
 
-    if (!authHeader) {
-      return res.status(401).json({
-        exito: false,
-        mensaje: "No autorizado",
-        errores: ["Token no proporcionado"],
-      });
+  static async verificarTokenMiddleware(req, res, next) {
+    if (!req.headers.authorization) {
+      return responderNoAutorizado(res, ["Token no proporcionado"]);
     }
 
-    const token = authHeader.split(" ")[1];
-
+    const token = JwtUtils.extraerBearer(req);
     if (!token) {
-      return res.status(401).json({
-        exito: false,
-        mensaje: "No autorizado",
-        errores: ["Formato de token inválido"],
-      });
+      return responderNoAutorizado(res, ["Formato de token inválido"]);
     }
 
-    const decoded = JwtUtils.verificarToken(token);
-
+    const decoded = JwtUtils.verificarTokenSesion(token);
     if (!decoded) {
-      return res.status(401).json({
-        exito: false,
-        mensaje: "No autorizado",
-        errores: ["Token inválido o expirado"],
-      });
+      return responderNoAutorizado(res, ["Token inválido o expirado"]);
     }
 
-    if (decoded.alcance === "cambio_contrasenia") {
-      return res.status(403).json({
-        exito: false,
-        mensaje: "Cambio de contraseña requerido",
-        errores: ["Debes cambiar tu contraseña antes de continuar"],
-        codigo: "CAMBIO_CONTRASENIA_REQUERIDO",
-      });
+    if (!(await sesionVigente(decoded))) {
+      return responderNoAutorizado(res, ["Sesión inválida o revocada"], "SESION_INVALIDA");
     }
 
     req.usuario = decoded;
-    require('./auditContext').establecerActor(decoded.ci);
+    require("./auditContext").establecerActor(decoded.ci);
     next();
   }
 
-  static verificarTokenCambioContraseniaMiddleware(req, res, next) {
-    const authHeader = req.headers.authorization;
-
-    if (!authHeader) {
-      return res.status(401).json({
-        exito: false,
-        mensaje: "No autorizado",
-        errores: ["Token no proporcionado"],
-        codigo: "TOKEN_CAMBIO_INVALIDO",
-      });
+  static async verificarTokenCambioContraseniaMiddleware(req, res, next) {
+    if (!req.headers.authorization) {
+      return responderNoAutorizado(res, ["Token no proporcionado"], "TOKEN_CAMBIO_INVALIDO");
     }
 
-    const token = authHeader.split(" ")[1];
-
+    const token = JwtUtils.extraerBearer(req);
     if (!token) {
-      return res.status(401).json({
-        exito: false,
-        mensaje: "No autorizado",
-        errores: ["Formato de token inválido"],
-        codigo: "TOKEN_CAMBIO_INVALIDO",
-      });
+      return responderNoAutorizado(res, ["Formato de token inválido"], "TOKEN_CAMBIO_INVALIDO");
     }
 
-    const decoded = JwtUtils.verificarToken(token);
+    const decoded = JwtUtils.verificarTokenCambio(token);
+    if (!decoded) {
+      return responderNoAutorizado(
+        res,
+        ["Token de cambio de contraseña inválido o expirado"],
+        "TOKEN_CAMBIO_INVALIDO",
+      );
+    }
 
-    if (!decoded || decoded.alcance !== "cambio_contrasenia") {
-      return res.status(401).json({
-        exito: false,
-        mensaje: "No autorizado",
-        errores: ["Token de cambio de contraseña inválido o expirado"],
-        codigo: "TOKEN_CAMBIO_INVALIDO",
-      });
+    if (!(await sesionVigente(decoded))) {
+      return responderNoAutorizado(res, ["Sesión inválida o revocada"], "SESION_INVALIDA");
     }
 
     req.usuario = decoded;

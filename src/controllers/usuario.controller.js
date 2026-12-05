@@ -1,5 +1,19 @@
 const usuarioService = require("../services/usuario.service");
 const { obtenerIpCliente } = require("../utils/ip");
+const { verificarObjetivoNoProtegido } = require("../utils/objetivoProtegido");
+
+function errorConEstado(status, mensaje) {
+  const error = new Error(mensaje);
+  error.status = status;
+  return error;
+}
+
+// Separación de privilegios: nadie desbloquea ni elimina su propia cuenta.
+function impedirAccionPropia(req) {
+  if (String(req.params.ci) === String(req.usuario.ci)) {
+    throw errorConEstado(403, "No puede ejecutar esta acción sobre su propia cuenta");
+  }
+}
 
 function responderError(res, error) {
   if (error.status === 503) return res.status(503).json({ exito: false, mensaje: 'No se pudo completar la operación auditada. Intenta nuevamente.' });
@@ -35,7 +49,7 @@ function responderError(res, error) {
   return res.status(500).json({
     exito: false,
     mensaje: "Error interno del servidor",
-    errores: [error.message],
+    errores: ["Error interno del servidor"],
   });
 }
 
@@ -81,6 +95,7 @@ async function obtenerUsuario(req, res) {
 
 async function editarUsuario(req, res) {
   try {
+    await verificarObjetivoNoProtegido(req.usuario.ci, req.params.ci);
     const usuario = await usuarioService.editarUsuario(
       req.params.ci,
       req.body,
@@ -97,6 +112,8 @@ async function editarUsuario(req, res) {
 
 async function eliminarUsuario(req, res) {
   try {
+    impedirAccionPropia(req);
+    await verificarObjetivoNoProtegido(req.usuario.ci, req.params.ci);
     const resultado = await usuarioService.eliminarUsuario(req.params.ci);
     return res.json({
       exito: true,
@@ -123,6 +140,8 @@ async function verAcademico(req, res) {
 
 async function desbloquearUsuario(req, res) {
   try {
+    impedirAccionPropia(req);
+    await verificarObjetivoNoProtegido(req.usuario.ci, req.params.ci);
     const resultado = await usuarioService.desbloquearUsuario(
       req.params.ci,
       req.usuario.ci,

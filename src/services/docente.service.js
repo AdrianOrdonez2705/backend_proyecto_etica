@@ -1,11 +1,17 @@
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
+const { invalidarSesiones } = require("./sesion.service");
+const { procesarCambioCorreo, correoCambio } = require("./cambioCorreo.service");
+
+// Privacidad por defecto: el listado no expone teléfono, dirección ni fecha de nacimiento.
+const SELECT_LISTADO =
+  "ci, login_id, nombre, apellido_paterno, apellido_materno, correo, estado, rol_id_rol, rol!inner(rol)";
 const EncryptUtils = require("../utils/encrypt");
 const LoginId = require("../utils/loginId");
 const PasswordUtils = require("../utils/password");
 const { crearUsuarioAuditado } = require('./auditoriaPrivilegios.service');
 
 async function existeLoginId(loginId) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci")
     .eq("login_id", loginId)
@@ -18,7 +24,7 @@ async function existeLoginId(loginId) {
 class DocenteService {
   async registrarDocente(datosDocente) {
     try {
-      const { data: usuarioExiste, error: errorBusqueda } = await supabase
+      const { data: usuarioExiste, error: errorBusqueda } = await obtenerClientePrivado()
         .from("usuario")
         .select("ci")
         .eq("ci", datosDocente.ci)
@@ -28,7 +34,7 @@ class DocenteService {
         throw new Error("Ya existe un usuario con ese carnet de identidad");
       }
 
-      const { data: correoExiste, error: errorCorreo } = await supabase
+      const { data: correoExiste, error: errorCorreo } = await obtenerClientePrivado()
         .from("usuario")
         .select("correo")
         .eq("correo", datosDocente.correo)
@@ -38,7 +44,7 @@ class DocenteService {
         throw new Error("Ya existe un usuario con ese correo electrónico");
       }
 
-      const { data: rolDocente, error: errorRol } = await supabase
+      const { data: rolDocente, error: errorRol } = await obtenerClientePrivado()
         .from("rol")
         .select("id_rol")
         .eq("rol", "docente")
@@ -78,7 +84,7 @@ class DocenteService {
       };
 
       await crearUsuarioAuditado(nuevoUsuario);
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("usuario")
         .select('ci,nombre,correo')
         .eq('ci', String(nuevoUsuario.ci));
@@ -107,7 +113,7 @@ class DocenteService {
 
   async verificarCIExiste(ci) {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("usuario")
         .select("ci")
         .eq("ci", ci)
@@ -121,7 +127,7 @@ class DocenteService {
 
   async listarOpcionesDocentes() {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("usuario")
         .select(
           `
@@ -157,24 +163,9 @@ class DocenteService {
 
   async obtenerDocentes() {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("usuario")
-        .select(
-          `
-          ci,
-          nombre,
-          apellido_paterno,
-          apellido_materno,
-          login_id,
-          correo,
-          telefono,
-          direccion,
-          experiencia,
-          fecha_nac,
-          estado,
-          rol!inner(rol)
-        `,
-        )
+        .select(SELECT_LISTADO)
         .eq("rol.rol", "docente")
         .eq("estado", true)
         .order("nombre", { ascending: true });
@@ -192,9 +183,9 @@ class DocenteService {
 
   async editarDocente(ci, datosActualizar) {
     try {
-      const { data: docente, error: errorDocente } = await supabase
+      const { data: docente, error: errorDocente } = await obtenerClientePrivado()
         .from("usuario")
-        .select("ci, rol!inner(rol)")
+        .select("ci, correo, rol!inner(rol)")
         .eq("ci", ci)
         .eq("rol.rol", "docente")
         .eq("estado", true)
@@ -223,15 +214,19 @@ class DocenteService {
         throw new Error("No se proporcionaron campos válidos para actualizar");
       }
 
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("usuario")
         .update(datosPermitidos)
         .eq("ci", ci)
-        .select();
+        .select("ci, nombre");
 
       if (error) {
         console.error("Error al actualizar docente:", error);
         throw new Error("Error al actualizar el docente: " + error.message);
+      }
+
+      if (correoCambio(docente.correo, datosPermitidos.correo)) {
+        await procesarCambioCorreo({ ci, correoAnterior: docente.correo });
       }
 
       return {
@@ -251,7 +246,7 @@ class DocenteService {
 
   async eliminarDocente(ci) {
     try {
-      const { data: docente, error: errorDocente } = await supabase
+      const { data: docente, error: errorDocente } = await obtenerClientePrivado()
         .from("usuario")
         .select("ci, nombre, rol!inner(rol)")
         .eq("ci", ci)
@@ -263,16 +258,18 @@ class DocenteService {
         throw new Error("No se encontró el docente o ya está inactivo");
       }
 
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("usuario")
         .update({ estado: false })
         .eq("ci", ci)
-        .select();
+        .select("ci");
 
       if (error) {
         console.error("Error al eliminar docente:", error);
         throw new Error("Error al eliminar el docente: " + error.message);
       }
+
+      await invalidarSesiones(ci);
 
       return {
         exito: true,
@@ -290,7 +287,7 @@ class DocenteService {
 
   async obtenerDocentePorCI(ci) {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("usuario")
         .select(
           `
@@ -326,7 +323,7 @@ class DocenteService {
 
   async obtenerMateriasPorDocente(ci) {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("materia")
         .select(
           `
@@ -377,7 +374,7 @@ class DocenteService {
 
   async obtenerEstudiantesYNotas(id_materia) {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("inscripciones_materia")
         .select(
           `
@@ -440,7 +437,7 @@ class DocenteService {
       ];
 
       const { data: inscripcionesValidas, error: errorValidacion } =
-        await supabase
+        await obtenerClientePrivado()
           .from("inscripciones_materia")
           .select(
             `
@@ -477,7 +474,7 @@ class DocenteService {
         calificacion: nota.nueva_nota,
       }));
 
-      const { data, error: errorInsert } = await supabase
+      const { data, error: errorInsert } = await obtenerClientePrivado()
         .from("notas")
         .insert(filasAInsertar)
         .select();
@@ -503,7 +500,7 @@ class DocenteService {
         notasArray,
       });
 
-      const { data: materia, error: errorMateria } = await supabase
+      const { data: materia, error: errorMateria } = await obtenerClientePrivado()
         .from("materia")
         .select("id_materia, usuario_ci, nombre")
         .eq("id_materia", id_materia)
@@ -524,7 +521,10 @@ class DocenteService {
       });
 
       if (docente_ci && String(materia.usuario_ci) !== String(docente_ci)) {
-        throw new Error("La materia no pertenece al docente autenticado");
+        // Segunda capa (la ruta ya verifica la propiedad).
+        const errorPropiedad = new Error("La materia no pertenece al docente autenticado");
+        errorPropiedad.status = 403;
+        throw errorPropiedad;
       }
 
       const cisEstudiantes = [
@@ -536,7 +536,7 @@ class DocenteService {
       });
 
       const { data: inscripcionesValidas, error: errorValidacion } =
-        await supabase
+        await obtenerClientePrivado()
           .from("inscripciones_materia")
           .select(
             `
@@ -640,7 +640,7 @@ class DocenteService {
           }
 
           const { data: notaExistente, error: errorNotaExistente } =
-            await supabase
+            await obtenerClientePrivado()
               .from("notas")
               .select("id_nota, usuario_ci, materia_id_materia, calificacion")
               .eq("id_nota", id_nota)
@@ -681,7 +681,7 @@ class DocenteService {
             continue;
           }
 
-          const { data: notaActualizada, error: errorUpdate } = await supabase
+          const { data: notaActualizada, error: errorUpdate } = await obtenerClientePrivado()
             .from("notas")
             .update({ calificacion: calificacionNumerica })
             .eq("id_nota", id_nota)

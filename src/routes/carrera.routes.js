@@ -6,6 +6,7 @@ const {
   verificarPermisoCodigo,
 } = require("../middlewares/auth.middleware");
 
+const { validarParametros } = require("../middlewares/validarParametros.middleware");
 const router = Router();
 
 router.get(
@@ -18,6 +19,7 @@ router.get(
 router.get(
   "/disponibles/:codigo",
   verificarAutenticacion,
+  validarParametros({ codigo: "codigo" }),
   verificarPermisoCodigo("oferta.ver"),
   carreraController.obtenerCarreraSinMaterias,
 );
@@ -25,6 +27,7 @@ router.get(
 router.get(
   "/disponibles/:codigo/materias",
   verificarAutenticacion,
+  validarParametros({ codigo: "codigo" }),
   verificarPermisoCodigo("oferta.ver"),
   carreraController.obtenerMateriasPorCarrera,
 );
@@ -46,6 +49,7 @@ router.get(
 router.put(
   "/:codigo",
   verificarAutenticacion,
+  validarParametros({ codigo: "codigo" }),
   verificarPermisoCodigo("carreras.editar"),
   carreraController.actualizarCarrera,
 );
@@ -53,6 +57,7 @@ router.put(
 router.get(
   "/:codigo",
   verificarAutenticacion,
+  validarParametros({ codigo: "codigo" }),
   verificarPermisoCodigo("carreras.ver"),
   carreraController.obtenerCarreraPorCodigo,
 );

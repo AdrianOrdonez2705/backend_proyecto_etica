@@ -6,6 +6,7 @@ const {
   verificarPermisoCodigo,
 } = require("../middlewares/auth.middleware");
 
+const { validarParametros } = require("../middlewares/validarParametros.middleware");
 const router = Router();
 
 router.post(
@@ -25,6 +26,7 @@ router.get(
 router.get(
   "/:id",
   verificarAutenticacion,
+  validarParametros({ id: "entero" }),
   verificarPermisoCodigo("extras.ver"),
   controller.obtenerPorId,
 );
@@ -32,6 +34,7 @@ router.get(
 router.put(
   "/:id",
   verificarAutenticacion,
+  validarParametros({ id: "entero" }),
   verificarPermisoCodigo("extras.editar"),
   controller.actualizar,
 );
@@ -39,6 +42,7 @@ router.put(
 router.delete(
   "/:id",
   verificarAutenticacion,
+  validarParametros({ id: "entero" }),
   verificarPermisoCodigo("extras.eliminar"),
   controller.eliminar,
 );
