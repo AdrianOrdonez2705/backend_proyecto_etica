@@ -1,5 +1,7 @@
 # Implementación de A02 y A10 — OWASP Top 10:2025
 
+> **Alcance académico actual: OWASP Top 10:2021, A05 y A06.** El informe vigente está en [OWASP_2021_A05_A06.md](OWASP_2021_A05_A06.md). Este archivo conserva el historial técnico de la implementación inicial con la numeración 2025; no representa dos categorías distintas de 2021.
+
 Fecha: 5 de diciembre de 2026.
 
 Proyecto: Six Seven Academy. Alcance: solo el backend `backend_proyecto_etica`. El frontend se reviso como referencia de compatibilidad y permanece sin cambios.

@@ -1,0 +1,32 @@
+name: Seguridad OWASP 2021
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  auditoria-y-regresion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Obtener el codigo
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6, verificado en el repositorio oficial
+        with:
+          persist-credentials: false
+      - name: Configurar Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6, verificado en el repositorio oficial
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Instalar exactamente el lockfile sin scripts de instalacion
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: A06 - auditar dependencias de produccion y desarrollo
+        run: npm run security:audit
+      - name: A06 - inventario de versiones instaladas
+        run: npm run security:inventory
+      - name: A05 y regresion - ejecutar pruebas con servicios simulados
+        run: npm test

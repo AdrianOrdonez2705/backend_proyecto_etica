@@ -8,7 +8,10 @@
     "dev": "nodemon src/app.js",
     "test": "vitest run",
     "test:logs:local": "node scripts/verificar-logs-local.cjs",
-    "docs:openapi": "node scripts/exportar-openapi.cjs"
+    "docs:openapi": "node scripts/exportar-openapi.cjs",
+    "security:audit": "npm audit --audit-level=low --registry=https://registry.npmjs.org/ --fetch-retries=1 --fetch-timeout=30000",
+    "security:inventory": "npm ls --all",
+    "security:sbom": "npm sbom --package-lock-only --sbom-format=cyclonedx"
   },
   "keywords": [],
   "author": "",
