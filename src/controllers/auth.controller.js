@@ -3,9 +3,11 @@ const { obtenerIpCliente } = require("../utils/ip");
 const { registrarEvento } = require('../services/eventos.service');
 const JwtUtils = require('../utils/jwt');
 const { puedeConsultarLogs } = require('../services/osi.service');
+const sesionService = require('../services/sesion.service');
 
 function registrarSesion(resultado) {
-  const identidad = resultado.exito && resultado.data?.token ? JwtUtils.verificarToken(resultado.data.token) : null;
+  const token = resultado.exito ? resultado.data?.token : null;
+  const identidad = token ? (JwtUtils.verificarTokenSesion(token) || JwtUtils.verificarTokenCambio(token)) : null;
   if (identidad) void registrarEvento(identidad.alcance === 'sesion' ? 'SESION_INICIADA' : 'CAMBIO_CONTRASENIA_REQUERIDO', { origen: 'autenticacion', actorCi: identidad.ci });
 }
 
@@ -374,13 +376,13 @@ class AuthController {
 
   async verificarToken(req, res) {
     try {
-      const token = req.headers.authorization?.split(" ")[1];
+      const token = JwtUtils.extraerBearer(req);
 
       if (!token) {
         return res.status(401).json({
           exito: false,
           mensaje: "No autorizado",
-          errores: ["Token no proporcionado"],
+          errores: [req.headers.authorization ? "Formato de token inválido" : "Token no proporcionado"],
         });
       }
 
@@ -390,7 +392,7 @@ class AuthController {
         // La capacidad no depende de permisos locales o del rol incluido en el JWT.
         // Una falla de la consulta OSI deniega los logs sin invalidar una sesión válida.
         try {
-          resultado.data.puede_consultar_logs = await puedeConsultarLogs(JwtUtils.verificarToken(token));
+          resultado.data.puede_consultar_logs = await puedeConsultarLogs(JwtUtils.verificarTokenSesion(token));
         } catch {
           resultado.data.puede_consultar_logs = false;
         }
@@ -403,11 +405,13 @@ class AuthController {
           data: resultado.data,
         });
       } else {
-        return res.status(401).json({
+        const cuerpo = {
           exito: false,
           mensaje: resultado.mensaje,
           errores: resultado.errores,
-        });
+        };
+        if (resultado.codigo) cuerpo.codigo = resultado.codigo;
+        return res.status(401).json(cuerpo);
       }
     } catch (error) {
       console.error("Error en controlador verificarToken:", error);
@@ -421,8 +425,13 @@ class AuthController {
 
   async logout(req, res) {
     try {
-      const identidad = JwtUtils.verificarToken(req.headers.authorization?.split(' ')[1]);
-      if (identidad?.alcance === 'sesion') void registrarEvento('CIERRE_SOLICITADO', { origen: 'autenticacion', actorCi: identidad.ci });
+      const token = JwtUtils.extraerBearer(req);
+      const identidad = token ? JwtUtils.verificarTokenSesion(token) : null;
+      if (identidad) {
+        // Revoca este token y cualquier otro emitido antes del cierre.
+        await sesionService.invalidarSesiones(identidad.ci);
+        void registrarEvento('CIERRE_SOLICITADO', { origen: 'autenticacion', actorCi: identidad.ci });
+      }
       return res.status(200).json({
         exito: true,
         mensaje: "Sesión cerrada exitosamente",

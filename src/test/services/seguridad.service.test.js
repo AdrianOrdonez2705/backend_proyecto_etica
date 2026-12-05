@@ -15,11 +15,9 @@ let envPrevio;
 beforeAll(async () => {
   envPrevio = {
     url: process.env.SUPABASE_URL,
-    key: process.env.SUPABASE_ANON_KEY,
   };
 
   process.env.SUPABASE_URL = "http://localhost:54321";
-  process.env.SUPABASE_ANON_KEY = "clave-de-prueba";
 
   const modulo = await import("../../services/seguridad.service.js");
   servicio = modulo.default;
@@ -28,9 +26,6 @@ beforeAll(async () => {
 afterAll(() => {
   if (envPrevio.url === undefined) delete process.env.SUPABASE_URL;
   else process.env.SUPABASE_URL = envPrevio.url;
-
-  if (envPrevio.key === undefined) delete process.env.SUPABASE_ANON_KEY;
-  else process.env.SUPABASE_ANON_KEY = envPrevio.key;
 });
 
 describe("services/seguridad - constantes", () => {

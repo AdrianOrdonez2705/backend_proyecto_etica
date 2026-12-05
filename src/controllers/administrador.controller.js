@@ -1,4 +1,5 @@
 const administradorService = require("../services/administrador.service");
+const { responderSiObjetivoProtegido } = require("../utils/objetivoProtegido");
 
 class AdministradorController {
   async registrar(req, res) {
@@ -61,6 +62,7 @@ class AdministradorController {
 
   async actualizarParcial(req, res) {
     try {
+      if (await responderSiObjetivoProtegido(req, res)) return;
       const { ci } = req.params;
       const datosActualizar = req.body;
 
@@ -108,6 +110,7 @@ class AdministradorController {
 
   async eliminar(req, res) {
     try {
+      if (await responderSiObjetivoProtegido(req, res)) return;
       const { ci } = req.params;
 
       const resultado = await administradorService.eliminarAdministrador(ci);

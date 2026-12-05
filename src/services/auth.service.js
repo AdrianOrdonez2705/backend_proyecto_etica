@@ -1,4 +1,4 @@
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 const EncryptUtils = require("../utils/encrypt");
 const JwtUtils = require("../utils/jwt");
 const PasswordUtils = require("../utils/password");
@@ -10,6 +10,11 @@ const { respuestaFalloDb } = require("../utils/dbErrors");
 const intentosLogin = require("./loginAttempt.service");
 const seguridadService = require("./seguridad.service");
 const { registrarEvento } = require('./eventos.service');
+const sesionService = require('./sesion.service');
+
+// Hash ficticio para igualar el tiempo de respuesta cuando el usuario no existe
+// o está inactivo (evita enumerar Login IDs/correos por tiempo).
+const HASH_FICTICIO = require("bcrypt").hashSync("x".repeat(20), EncryptUtils.SALT_ROUNDS);
 
 const SELECT_USUARIO_SESION = `
   ci,
@@ -87,7 +92,7 @@ class AuthService {
     const valor = String(identificador || "").trim();
     if (!valor) return null;
 
-    const porLogin = await supabase
+    const porLogin = await obtenerClientePrivado()
       .from("usuario")
       .select(SELECT_USUARIO_SESION)
       .eq("login_id", valor)
@@ -96,7 +101,7 @@ class AuthService {
     if (porLogin.error) throw porLogin.error;
     if (porLogin.data) return porLogin.data;
 
-    const porCorreo = await supabase
+    const porCorreo = await obtenerClientePrivado()
       .from("usuario")
       .select(SELECT_USUARIO_SESION)
       .eq("correo", valor)
@@ -104,6 +109,26 @@ class AuthService {
 
     if (porCorreo.error) throw porCorreo.error;
     return porCorreo.data;
+  }
+
+  /**
+   * Rehash transparente: si el hash guardado usa menos rondas que SALT_ROUNDS,
+   * se recalcula con la contraseña ya validada. No toca
+   * contrasenia_actualizada_en ni el historial. Un fallo no impide el login.
+   */
+  async rehashSiNecesario(usuario, password) {
+    try {
+      if (EncryptUtils.obtenerRondas(usuario.contrasenia) >= EncryptUtils.SALT_ROUNDS) return;
+      const nuevoHash = await EncryptUtils.hashPassword(password);
+      const { error } = await obtenerClientePrivado()
+        .from("usuario")
+        .update({ contrasenia: nuevoHash })
+        .eq("ci", String(usuario.ci))
+        .eq("contrasenia", usuario.contrasenia);
+      if (error) throw error;
+    } catch (error) {
+      console.error("No se pudo actualizar el coste del hash:", error.message);
+    }
   }
 
   armarUsuarioSesion(usuario, permisos) {
@@ -158,7 +183,15 @@ class AuthService {
         return respuestaCuentaBloqueada(bloqueo);
       }
 
+      // Bloqueo por cuenta independiente de la IP (fuerza bruta distribuida).
+      const bloqueoGlobal = await intentosLogin.bloqueoGlobalCuenta(loginKey);
+      if (bloqueoGlobal.bloqueado) {
+        void registrarEvento('CUENTA_BLOQUEADA', { origen: 'autenticacion', actorCi: null, identificador: loginKey, ip });
+        return respuestaCuentaBloqueada(bloqueoGlobal);
+      }
+
       if (!usuario || usuario.estado === false) {
+        await EncryptUtils.comparePassword(password, HASH_FICTICIO);
         const resultado = await intentosLogin.registrarFallo({
           loginId: loginKey,
           usuarioCi: usuario ? usuario.ci : null,
@@ -182,6 +215,8 @@ class AuthService {
         });
         return respuestaIntentoFallido(resultado);
       }
+
+      await this.rehashSiNecesario(usuario, password);
 
       if (!usuario.rol) {
         const resultado = await intentosLogin.registrarFallo({
@@ -259,12 +294,6 @@ class AuthService {
       if (vencida) {
         const token = JwtUtils.generarTokenCambioContrasenia({
           ci: usuario.ci,
-          correo: usuario.correo,
-          nombre: usuario.nombre,
-          rol: {
-            id: usuario.rol.id_rol,
-            nombre: usuario.rol.rol,
-          },
           contrasenia_actualizada_en: usuario.contrasenia_actualizada_en,
         });
 
@@ -307,16 +336,7 @@ class AuthService {
 
       const usuarioSesion = this.armarUsuarioSesion(usuario, permisos);
 
-      const token = JwtUtils.generarToken({
-        ci: usuario.ci,
-        login_id: usuario.login_id,
-        nombre: usuario.nombre,
-        rol: {
-          id: usuario.rol.id_rol,
-          nombre: usuario.rol.rol,
-        },
-        permisos,
-      });
+      const token = JwtUtils.generarToken({ ci: usuario.ci });
 
       await intentosLogin
         .registrarExito({
@@ -404,7 +424,7 @@ class AuthService {
         };
       }
 
-      const { data: usuario, error } = await supabase
+      const { data: usuario, error } = await obtenerClientePrivado()
         .from("usuario")
         .select("ci, contrasenia, estado")
         .eq("ci", String(ci))
@@ -480,12 +500,21 @@ class AuthService {
         };
       }
 
+      // Revoca las sesiones anteriores y emite un token nuevo para esta sesión.
+      await sesionService.invalidarSesiones(
+        usuario.ci,
+        sesionService.margenCambioContrasenia(),
+      );
+      const token = JwtUtils.generarToken({ ci: usuario.ci });
+
       return {
         exito: true,
         mensaje: "Contraseña actualizada exitosamente",
         data: {
           contrasenia_actualizada_en:
             cambio.data?.contrasenia_actualizada_en || null,
+          token,
+          expira_en: "24 horas",
         },
       };
     } catch (error) {
@@ -512,7 +541,7 @@ class AuthService {
         };
       }
 
-      const { data: usuario, error } = await supabase
+      const { data: usuario, error } = await obtenerClientePrivado()
         .from("usuario")
         .select(SELECT_USUARIO_SESION)
         .eq("ci", String(ci))
@@ -608,16 +637,11 @@ class AuthService {
       );
       const usuarioSesion = this.armarUsuarioSesion(usuario, permisos);
 
-      const token = JwtUtils.generarToken({
-        ci: usuario.ci,
-        correo: usuario.correo,
-        nombre: usuario.nombre,
-        rol: {
-          id: usuario.rol.id_rol,
-          nombre: usuario.rol.rol,
-        },
-        permisos,
-      });
+      await sesionService.invalidarSesiones(
+        usuario.ci,
+        sesionService.margenCambioContrasenia(),
+      );
+      const token = JwtUtils.generarToken({ ci: usuario.ci });
 
       return {
         exito: true,
@@ -642,7 +666,7 @@ class AuthService {
 
   async estadoContrasenia(ci) {
     try {
-      const { data: usuario, error } = await supabase
+      const { data: usuario, error } = await obtenerClientePrivado()
         .from("usuario")
         .select("ci, contrasenia_actualizada_en, estado")
         .eq("ci", String(ci))
@@ -686,7 +710,7 @@ class AuthService {
 
   async obtenerPermisosUsuario(ci) {
     try {
-      const { data: usuario, error } = await supabase
+      const { data: usuario, error } = await obtenerClientePrivado()
         .from("usuario")
         .select(
           `
@@ -738,7 +762,7 @@ class AuthService {
 
   async verificarToken(token) {
     try {
-      const decoded = JwtUtils.verificarToken(token);
+      const decoded = JwtUtils.verificarTokenSesion(token);
 
       if (!decoded) {
         return {
@@ -748,15 +772,16 @@ class AuthService {
         };
       }
 
-      if (decoded.alcance === "cambio_contrasenia") {
+      if (!(await sesionService.validarSesion(decoded))) {
         return {
           exito: false,
-          errores: ["Se requiere completar el cambio de contraseña"],
+          errores: ["Sesión inválida o revocada"],
           mensaje: "No autorizado",
+          codigo: "SESION_INVALIDA",
         };
       }
 
-      const { data: usuario, error } = await supabase
+      const { data: usuario, error } = await obtenerClientePrivado()
         .from("usuario")
         .select(
           `

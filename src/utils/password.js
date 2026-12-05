@@ -72,6 +72,7 @@ function generar(longitud = 16) {
 
 module.exports = {
   LONGITUD_MINIMA,
+  ESPECIALES,
   validarPolitica,
   generar,
 };

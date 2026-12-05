@@ -1,4 +1,5 @@
 const express = require("express");
+const rateLimit = require("express-rate-limit");
 const estudianteRoutes = require("./estudiante.routes");
 const docenteRoutes = require("./docentes.routes");
 const cursoRoutes = require("./curso.routes");
@@ -18,25 +19,54 @@ const permisoRoutes = require("./permiso.routes");
 const usuarioRoutes = require("./usuario.routes");
 const configuracionSeguridadRoutes = require("./configuracionSeguridad.routes");
 
+const { validarParametros } = require("../middlewares/validarParametros.middleware");
+const PasswordUtils = require("../utils/password");
+const { esDesarrollo } = require("../config/entorno");
 const router = express.Router();
 
-router.post("/auth/login", authController.login);
-router.post("/auth/verificar-codigo", authController.verificarCodigo);
-router.post("/auth/reenviar-codigo", authController.reenviarCodigo);
+const authPublicLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    exito: false,
+    mensaje: "Demasiados intentos en autenticación o recuperación, intente más tarde.",
+  },
+});
+
+router.post("/auth/login", authPublicLimiter, authController.login);
+router.post("/auth/verificar-codigo", authPublicLimiter, authController.verificarCodigo);
+router.post("/auth/reenviar-codigo", authPublicLimiter, authController.reenviarCodigo);
 router.post("/auth/logout", authController.logout);
 router.get("/auth/verificar", authController.verificarToken);
 router.post(
   "/auth/recuperar-contrasenia",
+  authPublicLimiter,
   recuperacionController.solicitar,
 );
-router.get(
+// POST: el token va en el cuerpo, no en la query string (CWE-598).
+router.post(
   "/auth/recuperar-contrasenia/verificar",
+  authPublicLimiter,
   recuperacionController.verificarToken,
 );
 router.post(
   "/auth/restablecer-contrasenia",
+  authPublicLimiter,
   recuperacionController.restablecer,
 );
+// Política de contraseñas: única fuente en utils/password.js.
+router.get("/auth/politica-contrasenia", authPublicLimiter, (req, res) => {
+  res.json({
+    exito: true,
+    data: {
+      longitud_minima: PasswordUtils.LONGITUD_MINIMA,
+      especiales: PasswordUtils.ESPECIALES,
+    },
+  });
+});
+
 router.get(
   "/auth/permisos",
   authMiddleware.verificarAutenticacion,
@@ -92,6 +122,7 @@ router.use("/certificados", certificateRoutes);
 
 router.use("/configuracion-seguridad", configuracionSeguridadRoutes);
 router.use('/logs', require('./logs.routes'));
+router.use("/aprobaciones", require("./aprobacion.routes"));
 
 router.get(
   "/administradores",
@@ -103,6 +134,7 @@ router.get(
 router.patch(
   "/administradores/:ci",
   authMiddleware.verificarAutenticacion,
+  validarParametros({ ci: "ci" }),
   authMiddleware.verificarPermisoCodigo("usuarios.editar"),
   administradorController.actualizarParcial,
 );
@@ -110,15 +142,18 @@ router.patch(
 router.delete(
   "/administradores/:ci",
   authMiddleware.verificarAutenticacion,
+  validarParametros({ ci: "ci" }),
   authMiddleware.verificarPermisoCodigo("usuarios.eliminar"),
   administradorController.eliminar,
 );
 
-router.get("/test", (req, res) => {
-  res.json({
-    message: "API funcionando correctamente",
-    timestamp: new Date().toISOString(),
+if (esDesarrollo) {
+  router.get("/test", (req, res) => {
+    res.json({
+      message: "API funcionando correctamente",
+      timestamp: new Date().toISOString(),
+    });
   });
-});
+}
 
 module.exports = router;

@@ -17,7 +17,7 @@ class AulaController {
       return res.status(500).json({
         exito: false,
         mensaje: "Error al obtener las aulas",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }
@@ -54,7 +54,7 @@ class AulaController {
       return res.status(500).json({
         exito: false,
         mensaje: "Error al obtener el aula",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }
@@ -83,11 +83,14 @@ class AulaController {
     } catch (error) {
       console.error("Error en insertarAulaNueva:", error);
       const status = error.status || 500;
+      const controlado = status < 500;
 
       return res.status(status).json({
         exito: false,
-        mensaje: error.message || "Error al registrar la nueva aula",
-        errores: [error.message],
+        mensaje: controlado
+          ? error.message || "Error al registrar la nueva aula"
+          : "Error al registrar la nueva aula",
+        errores: [controlado ? error.message : "Error interno del servidor"],
       });
     }
   }

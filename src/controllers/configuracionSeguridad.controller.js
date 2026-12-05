@@ -1,5 +1,6 @@
 const seguridadService = require("../services/seguridad.service");
 const { respuestaFalloDb } = require("../utils/dbErrors");
+const aprobacionService = require("../services/aprobacion.service");
 
 function responderFalloDb(res, error) {
   const falloDb = respuestaFalloDb(error);
@@ -47,23 +48,30 @@ class ConfiguracionSeguridadController {
 
   async actualizar(req, res) {
     try {
-      const resultado = await seguridadService.actualizarConfiguracion(
-        req.body,
-        req.usuario.ci,
-      );
+      // Doble control: se valida igual que antes y se registra una solicitud.
+      const validacion = seguridadService.validarConfiguracion(req.body);
 
-      if (resultado.exito) {
-        return res.status(200).json({
-          exito: true,
-          mensaje: resultado.mensaje,
-          data: resultado.data,
+      if (!validacion.valida) {
+        return res.status(400).json({
+          exito: false,
+          mensaje: "Error de validación",
+          errores: validacion.errores,
         });
       }
 
-      return res.status(400).json({
-        exito: false,
-        mensaje: resultado.mensaje,
-        errores: resultado.errores,
+      const data = await aprobacionService.crearSolicitud({
+        tipo: "CONFIG_SEGURIDAD",
+        payload: {
+          dias_vida_contrasenia: validacion.valores.dias,
+          historial_contrasenias: validacion.valores.historial,
+        },
+        solicitanteCi: req.usuario.ci,
+      });
+
+      return res.status(202).json({
+        exito: true,
+        mensaje: "Solicitud registrada; requiere aprobación de otro usuario",
+        data,
       });
     } catch (error) {
       if (error.status === 503) return res.status(503).json({ exito: false, mensaje: 'No se pudo completar la operación auditada. Intenta nuevamente.' });

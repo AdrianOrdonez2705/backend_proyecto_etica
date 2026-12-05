@@ -1,4 +1,4 @@
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 const EncryptUtils = require("../utils/encrypt");
 const { ejecutar } = require('./auditoriaPrivilegios.service');
 
@@ -30,7 +30,7 @@ function convertirEntero(valor) {
 }
 
 async function obtenerConfiguracion() {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("configuracion_seguridad")
     .select(SELECT_CONFIGURACION)
     .eq("id", 1)
@@ -142,7 +142,7 @@ async function validarHistorial(ci, hashActual, nueva, maximo) {
     return { reutilizada: false, esActual: false };
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("historial_contrasenia")
     .select("contrasenia_hash")
     .eq("usuario_ci", String(ci))
@@ -172,7 +172,7 @@ function mensajeDeError(error) {
 }
 
 async function registrarCambio(ci, hashAnterior, nuevoHash, maximo) {
-  const { data, error } = await supabase.rpc(
+  const { data, error } = await obtenerClientePrivado().rpc(
     "registrar_cambio_contrasenia",
     {
       p_usuario_ci: String(ci),

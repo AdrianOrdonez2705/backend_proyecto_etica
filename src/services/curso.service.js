@@ -1,4 +1,4 @@
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 
 const SELECT_CURSO = `
     id_materia,
@@ -44,7 +44,7 @@ function validarCodigoMateria(c) {
 }
 
 async function carreraExiste(codigo) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("carrera")
     .select("codigo")
     .eq("codigo", codigo)
@@ -54,7 +54,7 @@ async function carreraExiste(codigo) {
 }
 
 async function aulaExiste(id) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("aula")
     .select("id_aula")
     .eq("id_aula", Number(id))
@@ -64,7 +64,7 @@ async function aulaExiste(id) {
 }
 
 async function docenteExiste(ci) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci, estado, rol!inner(rol)")
     .eq("ci", String(ci))
@@ -77,7 +77,7 @@ async function docenteExiste(ci) {
 }
 
 async function existeCursoPorId(id_materia) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .select("id_materia")
     .eq("id_materia", String(id_materia))
@@ -88,7 +88,7 @@ async function existeCursoPorId(id_materia) {
 }
 
 async function existeCursoPorCodigo(codigo) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .select("id_materia")
     .eq("codigo", String(codigo).trim())
@@ -103,7 +103,7 @@ async function existeCursoMismoNombreEnCarrera(
   carrera_codigo,
   exceptId = null,
 ) {
-  let q = supabase
+  let q = obtenerClientePrivado()
     .from("materia")
     .select("id_materia")
     .eq("carrera_codigo", carrera_codigo)
@@ -118,7 +118,7 @@ async function existeCursoMismoNombreEnCarrera(
 }
 
 async function getCursoById(id) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .select(SELECT_CURSO)
     .eq("id_materia", String(id))
@@ -261,7 +261,7 @@ async function crearCurso(payload) {
     });
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .insert([
       {
@@ -292,12 +292,12 @@ async function crearCurso(payload) {
       requisito_id_materia: String(reqId),
     }));
 
-    const { error: errorRequisitos } = await supabase
+    const { error: errorRequisitos } = await obtenerClientePrivado()
       .from("materia_requisito")
       .insert(requisitosInsert);
 
     if (errorRequisitos) {
-      await supabase
+      await obtenerClientePrivado()
         .from("materia")
         .delete()
         .eq("id_materia", String(payload.id_materia).trim());
@@ -311,7 +311,7 @@ async function crearCurso(payload) {
 }
 
 async function listarCursos({ carrera_codigo } = {}) {
-  let q = supabase
+  let q = obtenerClientePrivado()
     .from("materia")
     .select(SELECT_CURSO)
     .eq("estado", true)
@@ -518,7 +518,7 @@ async function actualizarCurso(id, payload) {
     throw makeError(409, "Los datos a actualizar ya existen en otro registro");
   }
 
-  const { error } = await supabase
+  const { error } = await obtenerClientePrivado()
     .from("materia")
     .update(updates)
     .eq("id_materia", String(id));
@@ -526,7 +526,7 @@ async function actualizarCurso(id, payload) {
   if (error) throw error;
 
   if (requisitosNuevos !== null) {
-    await supabase
+    await obtenerClientePrivado()
       .from("materia_requisito")
       .delete()
       .eq("materia_id_materia", String(id));
@@ -537,7 +537,7 @@ async function actualizarCurso(id, payload) {
         requisito_id_materia: String(reqId),
       }));
 
-      const { error: errorRequisitos } = await supabase
+      const { error: errorRequisitos } = await obtenerClientePrivado()
         .from("materia_requisito")
         .insert(requisitosInsert);
 
@@ -558,7 +558,7 @@ async function eliminarCurso(id) {
   if (!actual) {
     throw makeError(404, "No se puede eliminar: el registro no existe");
   }
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .update({ estado: false })
     .eq("id_materia", String(id))
@@ -574,7 +574,7 @@ async function eliminarCurso(id) {
 }
 
 async function construirDatosControlPagosCurso(id) {
-  const { data: curso, error: cursoErr } = await supabase
+  const { data: curso, error: cursoErr } = await obtenerClientePrivado()
     .from("materia")
     .select("id_materia, nombre, monto, cupo")
     .eq("id_materia", String(id))
@@ -583,7 +583,7 @@ async function construirDatosControlPagosCurso(id) {
   if (cursoErr) throw cursoErr;
   if (!curso) throw makeError(404, "No se encontró el registro");
 
-  const { data: detalles, error: detErr } = await supabase
+  const { data: detalles, error: detErr } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       `
@@ -614,7 +614,7 @@ async function construirDatosControlPagosCurso(id) {
   let inscripcionesPagadas = new Set();
 
   if (inscripcionesIds.length > 0) {
-    const { data: pagos, error: pagosErr } = await supabase
+    const { data: pagos, error: pagosErr } = await obtenerClientePrivado()
       .from("pagos")
       .select("inscripcion_id_inscripcion, estado")
       .in("inscripcion_id_inscripcion", inscripcionesIds)

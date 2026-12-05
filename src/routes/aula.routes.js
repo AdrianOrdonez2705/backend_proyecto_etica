@@ -6,6 +6,7 @@ const {
   verificarPermisoCodigo,
 } = require("../middlewares/auth.middleware");
 
+const { validarParametros } = require("../middlewares/validarParametros.middleware");
 const router = Router();
 
 router.get(
@@ -18,6 +19,7 @@ router.get(
 router.get(
   "/:id",
   verificarAutenticacion,
+  validarParametros({ id: "entero" }),
   verificarPermisoCodigo("aulas.ver"),
   aulaController.obtenerPorId,
 );

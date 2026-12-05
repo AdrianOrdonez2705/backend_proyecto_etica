@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 const Mfa = require("../utils/mfa");
 const { enviarCorreo } = require("../utils/brevoMailer");
 
@@ -10,14 +10,14 @@ function errorConEstado(status, mensaje) {
 }
 
 async function purgarExpirados() {
-  await supabase
+  await obtenerClientePrivado()
     .from("codigo_verificacion")
     .delete()
     .lt("expira_en", new Date().toISOString());
 }
 
 async function crearDesafio(usuario) {
-  await supabase
+  await obtenerClientePrivado()
     .from("codigo_verificacion")
     .update({ usado: true })
     .eq("usuario_ci", String(usuario.ci))
@@ -34,7 +34,7 @@ async function crearDesafio(usuario) {
     intentos: 0,
   };
 
-  const { error } = await supabase
+  const { error } = await obtenerClientePrivado()
     .from("codigo_verificacion")
     .insert([desafio]);
 
@@ -54,7 +54,7 @@ async function crearDesafio(usuario) {
         " minutos. Si no solicitaste este ingreso, ignora este mensaje.\n\nSix Seven Academy",
     });
   } catch (errorEnvio) {
-    await supabase.from("codigo_verificacion").delete().eq("id", desafio.id);
+    await obtenerClientePrivado().from("codigo_verificacion").delete().eq("id", desafio.id);
     throw errorEnvio;
   }
 
@@ -66,7 +66,7 @@ async function crearDesafio(usuario) {
 async function fallarGenerico(desafio) {
   if (desafio && !desafio.usado) {
     const intentos = (desafio.intentos || 0) + 1;
-    await supabase
+    await obtenerClientePrivado()
       .from("codigo_verificacion")
       .update({
         intentos,
@@ -84,7 +84,7 @@ async function verificarCodigo(desafioId, codigo) {
     throw errorConEstado(400, "El desafío y el código son requeridos");
   }
 
-  const { data: desafio, error } = await supabase
+  const { data: desafio, error } = await obtenerClientePrivado()
     .from("codigo_verificacion")
     .select("id, usuario_ci, codigo_hash, expira_en, usado, intentos")
     .eq("id", String(desafioId))
@@ -103,12 +103,12 @@ async function verificarCodigo(desafioId, codigo) {
     await fallarGenerico(desafio);
   }
 
-  await supabase
+  await obtenerClientePrivado()
     .from("codigo_verificacion")
     .update({ usado: true })
     .eq("id", desafio.id);
 
-  const { data: usuario, error: errorUsuario } = await supabase
+  const { data: usuario, error: errorUsuario } = await obtenerClientePrivado()
     .from("usuario")
     .select(
       `
@@ -147,7 +147,7 @@ async function reenviarCodigo(desafioId) {
     throw errorConEstado(400, "El desafío es requerido");
   }
 
-  const { data: desafio, error } = await supabase
+  const { data: desafio, error } = await obtenerClientePrivado()
     .from("codigo_verificacion")
     .select("id, usuario_ci, usado, creado_en")
     .eq("id", String(desafioId))
@@ -162,7 +162,7 @@ async function reenviarCodigo(desafioId) {
     throw errorConEstado(429, "Espera antes de solicitar un nuevo código");
   }
 
-  const { data: usuario, error: errorUsuario } = await supabase
+  const { data: usuario, error: errorUsuario } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci, nombre, correo, estado")
     .eq("ci", String(desafio.usuario_ci))

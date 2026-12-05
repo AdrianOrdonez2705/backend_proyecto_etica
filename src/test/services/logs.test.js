@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
 const { construirEvento, crearCola } = require('../../services/eventos.service');
 const { validarFiltros, crearCursor, leerCursor } = require('../../services/logs.service');
-const { esTitularUnico } = require('../../services/osi.service');
+const { esUsuarioSeguridadActivo } = require('../../services/osi.service');
 const { conContexto, actual } = require('../../utils/auditContext');
 const { normalizarIp, obtenerIpAuditoriaLocal, obtenerIpAuditoria } = require('../../utils/ip');
 
@@ -77,15 +77,14 @@ describe('privacidad y atribución', () => {
     delete process.env.LOG_IP_LOCAL_ONLY;
     expect(obtenerIpAuditoriaLocal(req)).toBeNull();
   });
-  it('deniega permisos genéricos, titulares ambiguos/inactivos y tokens limitados', () => {
+  it('deniega permisos genéricos, usuarios inactivos, de otro rol y tokens limitados', () => {
     const titular = { ci: 'osi-fixture', estado: true, rol: { rol: 'seguridad' } };
     const sesion = { ci: titular.ci, alcance: 'sesion' };
-    expect(esTitularUnico([titular], sesion)).toBe(true);
-    expect(esTitularUnico([], sesion)).toBe(false);
-    expect(esTitularUnico([titular, titular], sesion)).toBe(false);
-    expect(esTitularUnico([{ ...titular, estado: false }], sesion)).toBe(false);
-    expect(esTitularUnico([titular], { ...sesion, alcance: 'cambio_contrasenia' })).toBe(false);
-    expect(esTitularUnico([titular], { ci: 'admin', alcance: 'sesion', rol: 'seguridad', permisos: ['logs.listar'] })).toBe(false);
+    expect(esUsuarioSeguridadActivo(titular, sesion)).toBe(true);
+    expect(esUsuarioSeguridadActivo(null, sesion)).toBe(false);
+    expect(esUsuarioSeguridadActivo({ ...titular, estado: false }, sesion)).toBe(false);
+    expect(esUsuarioSeguridadActivo(titular, { ...sesion, alcance: 'cambio_contrasenia' })).toBe(false);
+    expect(esUsuarioSeguridadActivo(titular, { ci: 'admin', alcance: 'sesion', rol: 'seguridad', permisos: ['logs.listar'] })).toBe(false);
   });
 });
 

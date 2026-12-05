@@ -1,4 +1,4 @@
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 const permisoService = require("./permiso.service");
 const { ejecutar } = require('./auditoriaPrivilegios.service');
 
@@ -11,7 +11,7 @@ function errorConEstado(status, mensaje) {
 }
 
 async function adjuntarPermisos(rolId) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("rol_permiso")
     .select("permiso_codigo")
     .eq("rol_id_rol", rolId);
@@ -31,7 +31,7 @@ async function crear({ rol, descripcion, permisos }) {
     throw errorConEstado(400, "El rol debe tener al menos un permiso");
   }
 
-  const { data: existente, error: errorExistente } = await supabase
+  const { data: existente, error: errorExistente } = await obtenerClientePrivado()
     .from("rol")
     .select("id_rol")
     .eq("rol", nombre)
@@ -54,20 +54,20 @@ async function crear({ rol, descripcion, permisos }) {
 }
 
 async function listar() {
-  const { data: roles, error } = await supabase
+  const { data: roles, error } = await obtenerClientePrivado()
     .from("rol")
     .select("id_rol, rol, descripcion")
     .order("rol", { ascending: true });
 
   if (error) throw error;
 
-  const { data: puentes, error: errorPuentes } = await supabase
+  const { data: puentes, error: errorPuentes } = await obtenerClientePrivado()
     .from("rol_permiso")
     .select("rol_id_rol, permiso_codigo");
 
   if (errorPuentes) throw errorPuentes;
 
-  const { data: usuarios, error: errorUsuarios } = await supabase
+  const { data: usuarios, error: errorUsuarios } = await obtenerClientePrivado()
     .from("usuario")
     .select("rol_id_rol")
     .eq("estado", true);
@@ -96,7 +96,7 @@ async function listar() {
 }
 
 async function ver(idRol) {
-  const { data: rol, error } = await supabase
+  const { data: rol, error } = await obtenerClientePrivado()
     .from("rol")
     .select("id_rol, rol, descripcion")
     .eq("id_rol", Number(idRol))
@@ -107,7 +107,7 @@ async function ver(idRol) {
     throw errorConEstado(404, "Rol no encontrado");
   }
 
-  const { data: usuarios, error: errorUsuarios } = await supabase
+  const { data: usuarios, error: errorUsuarios } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci")
     .eq("rol_id_rol", rol.id_rol)
@@ -126,7 +126,7 @@ async function ver(idRol) {
 }
 
 async function editar(idRol, { descripcion }) {
-  const { data: rol, error: errorRol } = await supabase
+  const { data: rol, error: errorRol } = await obtenerClientePrivado()
     .from("rol")
     .select("id_rol")
     .eq("id_rol", Number(idRol))
@@ -140,8 +140,8 @@ async function editar(idRol, { descripcion }) {
   return ejecutar('auditar_rol', { p_operacion: 'EDITAR', p_id: Number(idRol), p_nombre: null, p_descripcion: descripcion || null, p_permisos: null });
 }
 
-async function asignarPermisos(idRol, permisos) {
-  const { data: rol, error: errorRol } = await supabase
+async function validarAsignarPermisos(idRol, permisos) {
+  const { data: rol, error: errorRol } = await obtenerClientePrivado()
     .from("rol")
     .select("id_rol, rol")
     .eq("id_rol", Number(idRol))
@@ -164,11 +164,16 @@ async function asignarPermisos(idRol, permisos) {
     );
   }
 
-  return ejecutar('auditar_rol', { p_operacion: 'PERMISOS', p_id: rol.id_rol, p_nombre: null, p_descripcion: null, p_permisos: [...new Set(permisos)] });
+  return { id_rol: rol.id_rol, permisos: [...new Set(permisos)] };
 }
 
-async function eliminar(idRol) {
-  const { data: rol, error: errorRol } = await supabase
+async function asignarPermisos(idRol, permisos) {
+  const validado = await validarAsignarPermisos(idRol, permisos);
+  return ejecutar('auditar_rol', { p_operacion: 'PERMISOS', p_id: validado.id_rol, p_nombre: null, p_descripcion: null, p_permisos: validado.permisos });
+}
+
+async function validarEliminar(idRol) {
+  const { data: rol, error: errorRol } = await obtenerClientePrivado()
     .from("rol")
     .select("id_rol, rol")
     .eq("id_rol", Number(idRol))
@@ -183,7 +188,7 @@ async function eliminar(idRol) {
     throw errorConEstado(400, "No se puede eliminar un rol base del sistema");
   }
 
-  const { data: usuarios, error: errorUsuarios } = await supabase
+  const { data: usuarios, error: errorUsuarios } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci")
     .eq("rol_id_rol", rol.id_rol)
@@ -198,7 +203,12 @@ async function eliminar(idRol) {
     );
   }
 
-  return ejecutar('auditar_rol', { p_operacion: 'ELIMINAR', p_id: rol.id_rol, p_nombre: null, p_descripcion: null, p_permisos: null });
+  return { id_rol: rol.id_rol };
+}
+
+async function eliminar(idRol) {
+  const validado = await validarEliminar(idRol);
+  return ejecutar('auditar_rol', { p_operacion: 'ELIMINAR', p_id: validado.id_rol, p_nombre: null, p_descripcion: null, p_permisos: null });
 }
 
 module.exports = {
@@ -208,5 +218,7 @@ module.exports = {
   ver,
   editar,
   asignarPermisos,
+  validarAsignarPermisos,
   eliminar,
+  validarEliminar,
 };
