@@ -54,6 +54,26 @@ app.get("/", (req, res) => {
   });
 });
 
+// Documentación OpenAPI / Swagger UI. Deshabilitada en producción salvo API_DOCS_ENABLED=true.
+const docsHabilitadas =
+  process.env.API_DOCS_ENABLED === "true" ||
+  (process.env.API_DOCS_ENABLED !== "false" && process.env.NODE_ENV !== "production");
+if (docsHabilitadas) {
+  const swaggerUi = require("swagger-ui-express");
+  const { construirEspecificacion } = require("./docs/openapi");
+  const especificacion = construirEspecificacion();
+  app.get("/api-docs/openapi.json", apiLimiter, (req, res) => res.json(especificacion));
+  app.use(
+    "/api-docs",
+    apiLimiter,
+    swaggerUi.serve,
+    swaggerUi.setup(especificacion, {
+      customSiteTitle: "API Sistema de Inscripción - Docs",
+      swaggerOptions: { persistAuthorization: true },
+    }),
+  );
+}
+
 app.use("/api", apiLimiter, routes);
 
 app.use(errorMiddleware);
