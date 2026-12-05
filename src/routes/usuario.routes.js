@@ -47,6 +47,14 @@ router.post(
   usuarioController.desbloquearUsuario,
 );
 
+router.patch(
+  "/:ci/rol",
+  verificarAutenticacion,
+  validarParametros({ ci: "ci" }),
+  verificarPermisoCodigo("usuarios.cambiar_rol"),
+  usuarioController.cambiarRol,
+);
+
 router.put(
   "/:ci",
   verificarAutenticacion,

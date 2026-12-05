@@ -29,6 +29,7 @@ const DEFINICIONES = Object.freeze({
   APROBACION_SOLICITADA: ['SEGURIDAD', 'PENDIENTE', 'INFO', ['codigo']],
   APROBACION_APROBADA: ['SEGURIDAD', 'EXITO', 'INFO', ['codigo']],
   APROBACION_RECHAZADA: ['SEGURIDAD', 'DENEGADO', 'ADVERTENCIA', ['codigo']],
+  ROL_USUARIO_CAMBIADO: ['SEGURIDAD', 'EXITO', 'INFO', ['codigo']],
 });
 const camposNumericos = new Set(['cantidad', 'estado_http', 'duracion_ms']);
 function metadatoValido(clave, valor) {

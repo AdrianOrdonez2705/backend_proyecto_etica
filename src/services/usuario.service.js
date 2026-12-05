@@ -9,6 +9,12 @@ const { registrarEvento } = require('./eventos.service');
 const { crearUsuarioAuditado } = require('./auditoriaPrivilegios.service');
 const { invalidarSesiones } = require('./sesion.service');
 const { procesarCambioCorreo, correoCambio } = require('./cambioCorreo.service');
+const {
+  contarSeguridadActivos,
+  esErrorMinimoSeguridad,
+  MENSAJE_MINIMO_SEGURIDAD,
+} = require('./seguridadMinima.service');
+const { enviarNotificacionCambioRol } = require('./notificacionCambioRol.service');
 
 const SELECT_USUARIO_LISTA = `
   ci,
@@ -110,13 +116,6 @@ async function crearUsuario(datos) {
   if (errorRol) throw errorRol;
   if (!rol) {
     throw errorConEstado(400, "El rol no existe");
-  }
-
-  if (rol.rol === "seguridad") {
-    throw errorConEstado(
-      409,
-      "Solo puede existir un usuario con rol seguridad",
-    );
   }
 
   const { data: existeCi, error: errorCi } = await obtenerClientePrivado()
@@ -268,7 +267,10 @@ async function editarUsuario(ci, body) {
   return (await marcarBloqueados([data]))[0];
 }
 
-async function eliminarUsuario(ci) {
+const MENSAJE_ULTIMO_SEGURIDAD =
+  "No se puede eliminar: es el único usuario de seguridad activo";
+
+async function eliminarUsuario(ci, { propio = false } = {}) {
   const { data: usuario, error: errorBuscar } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci, rol:rol_id_rol (rol)")
@@ -281,11 +283,9 @@ async function eliminarUsuario(ci) {
     throw errorConEstado(404, "Usuario no encontrado");
   }
 
-  if (usuario.rol && usuario.rol.rol === "seguridad") {
-    throw errorConEstado(
-      403,
-      "No se puede eliminar al único usuario de seguridad",
-    );
+  if (usuario.rol?.rol === "seguridad") {
+    const restantes = await contarSeguridadActivos(ci); // excluye al que se elimina
+    if (restantes === 0) throw errorConEstado(409, MENSAJE_ULTIMO_SEGURIDAD);
   }
 
   const { error } = await obtenerClientePrivado()
@@ -293,9 +293,147 @@ async function eliminarUsuario(ci) {
     .update({ estado: false })
     .eq("ci", String(ci));
 
-  if (error) throw error;
+  if (error) {
+    // Carrera concurrente detectada por el trigger trg_usuario_minimo_seguridad.
+    if (esErrorMinimoSeguridad(error)) {
+      throw errorConEstado(409, MENSAJE_ULTIMO_SEGURIDAD);
+    }
+    throw error;
+  }
   await invalidarSesiones(ci);
-  return { eliminado: true, ci: String(ci) };
+  return { eliminado: true, ci: String(ci), propio: !!propio };
+}
+
+const MENSAJE_DOCENTE_CON_MATERIAS =
+  "El usuario tiene materias asignadas como docente. Reasígnelas a otro docente antes de cambiar su rol";
+const MENSAJE_RESPONSABLE_CARRERAS =
+  "El usuario es responsable de una o más carreras. Reasígnelas antes de cambiar su rol";
+
+// Mensajes-código lanzados por la RPC cambiar_rol_usuario.
+const ERRORES_RPC_CAMBIO_ROL = [
+  ["USUARIO_NO_ENCONTRADO", 404, "Usuario no encontrado"],
+  ["ROL_NO_EXISTE", 400, "El rol no existe"],
+  ["MISMO_ROL", 400, "El usuario ya tiene ese rol"],
+  ["DOCENTE_CON_MATERIAS", 409, MENSAJE_DOCENTE_CON_MATERIAS],
+  ["RESPONSABLE_DE_CARRERAS", 409, MENSAJE_RESPONSABLE_CARRERAS],
+  ["LOGIN_ID_EN_USO", 409, "No se pudo generar un Login ID único. Intenta nuevamente"],
+  ["MINIMO_UN_SEGURIDAD", 409, MENSAJE_MINIMO_SEGURIDAD],
+];
+
+function traducirErrorCambioRol(error) {
+  const mensaje = String(error?.message || "");
+  const conocido = ERRORES_RPC_CAMBIO_ROL.find(([codigo]) => mensaje.includes(codigo));
+  if (conocido) return errorConEstado(conocido[1], conocido[2]);
+  console.error("Error en la RPC cambiar_rol_usuario:", mensaje);
+  return errorConEstado(503, "No se pudo completar el cambio de rol. Intenta nuevamente.");
+}
+
+async function existeFilaDe(tabla, ci) {
+  const { data, error } = await obtenerClientePrivado()
+    .from(tabla)
+    .select("usuario_ci")
+    .eq("usuario_ci", String(ci))
+    .limit(1);
+
+  if (error) throw error;
+  return Array.isArray(data) && data.length > 0;
+}
+
+async function cambiarRol(ci, nuevoRolId, actorCi) {
+  const { data: objetivo, error: errorObjetivo } = await obtenerClientePrivado()
+    .from("usuario")
+    .select("ci, login_id, nombre, apellido_paterno, apellido_materno, correo, rol:rol_id_rol(id_rol, rol)")
+    .eq("ci", String(ci))
+    .eq("estado", true)
+    .maybeSingle();
+
+  if (errorObjetivo) throw errorObjetivo;
+  if (!objetivo) throw errorConEstado(404, "Usuario no encontrado");
+
+  const { data: nuevoRol, error: errorRol } = await obtenerClientePrivado()
+    .from("rol")
+    .select("id_rol, rol")
+    .eq("id_rol", Number(nuevoRolId))
+    .maybeSingle();
+
+  if (errorRol) throw errorRol;
+  if (!nuevoRol) throw errorConEstado(400, "El rol no existe");
+
+  if (Number(nuevoRol.id_rol) === Number(objetivo.rol?.id_rol)) {
+    throw errorConEstado(400, "El usuario ya tiene ese rol");
+  }
+
+  const sufijo = LoginId.sufijoDeRol(nuevoRol.rol);
+  if (!sufijo) {
+    throw errorConEstado(400, "El rol no tiene un formato de Login ID definido");
+  }
+
+  // Pre-validaciones: la RPC las repite de forma atómica.
+  if (
+    objetivo.rol?.rol === "seguridad" &&
+    nuevoRol.rol !== "seguridad" &&
+    (await contarSeguridadActivos(ci)) === 0
+  ) {
+    throw errorConEstado(409, MENSAJE_MINIMO_SEGURIDAD);
+  }
+  if (await existeFilaDe("materia", ci)) {
+    throw errorConEstado(409, MENSAJE_DOCENTE_CON_MATERIAS);
+  }
+  if (await existeFilaDe("carrera", ci)) {
+    throw errorConEstado(409, MENSAJE_RESPONSABLE_CARRERAS);
+  }
+
+  const base = LoginId.generarBase({
+    nombre: objetivo.nombre,
+    apellido_paterno: objetivo.apellido_paterno,
+    apellido_materno: objetivo.apellido_materno,
+    sufijo,
+  });
+  const nuevoLoginId = await LoginId.generarUnico(base, existeLoginId);
+
+  const { data, error } = await obtenerClientePrivado().rpc("cambiar_rol_usuario", {
+    p_ci: String(ci),
+    p_nuevo_rol_id: nuevoRol.id_rol,
+    p_nuevo_login_id: nuevoLoginId,
+    p_actor: String(actorCi),
+  });
+
+  if (error) throw traducirErrorCambioRol(error);
+
+  const resultado = {
+    ci: String(ci),
+    rol_anterior: data?.rol_anterior ?? objetivo.rol?.rol ?? null,
+    rol_nuevo: data?.rol_nuevo ?? nuevoRol.rol,
+    login_id_anterior: data?.login_id_anterior ?? objetivo.login_id,
+    login_id_nuevo: data?.login_id_nuevo ?? nuevoLoginId,
+  };
+
+  void registrarEvento("ROL_USUARIO_CAMBIADO", {
+    origen: "usuarios",
+    actorCi: String(actorCi),
+    recursoTipo: "usuario",
+    recursoId: String(ci),
+    metadatos: { codigo: `${resultado.rol_anterior}:${resultado.rol_nuevo}` },
+  });
+
+  let correoEnviado = true;
+  try {
+    await enviarNotificacionCambioRol({
+      correo: objetivo.correo,
+      nombre: objetivo.nombre,
+      apellido_paterno: objetivo.apellido_paterno,
+      ...resultado,
+    });
+  } catch (errorCorreo) {
+    correoEnviado = false;
+    console.error("No se pudo enviar la notificación de cambio de rol:", errorCorreo?.message);
+    void registrarEvento("DEPENDENCIA_NO_DISPONIBLE", {
+      origen: "usuarios",
+      metadatos: { codigo: "CORREO_CAMBIO_ROL" },
+    });
+  }
+
+  return { ...resultado, correo_enviado: correoEnviado };
 }
 
 async function verAcademico(ci) {
@@ -388,6 +526,7 @@ module.exports = {
   obtenerUsuario,
   editarUsuario,
   eliminarUsuario,
+  cambiarRol,
   verAcademico,
   permisosDeUsuario,
   desbloquearUsuario,
