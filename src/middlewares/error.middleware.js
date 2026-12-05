@@ -1,30 +1,30 @@
-const { esEntornoDesarrollo } = require("../config/entorno");
+const { mensajeErrorHttp, registrarErrorInterno, mensajePublico, limpiarErrorPublico } = require('../utils/erroresSeguros');
 
 function errorMiddleware(err, req, res, next) {
-  console.error("❌ ERROR:", err);
+  if (res.headersSent) return next(err);
 
-  // Falla segura: los detalles solo se exponen en desarrollo explícito.
-  // Se evalúa en cada llamada para respetar el NODE_ENV vigente.
-  const esProduccion = !esEntornoDesarrollo();
-  const status = err.status || err.statusCode || 500;
+  const candidato = Number(err?.status || err?.statusCode);
+  let status = Number.isInteger(candidato) && candidato >= 400 && candidato <= 599 ? candidato : 500;
+  let message;
+  let data = null;
 
-  // Fuera de desarrollo no exponer detalles internos de base de datos ni mensajes técnicos 5xx
-  const data = esProduccion
-    ? null
-    : (err.data ??
-      err.errors ??
-      (err.details || err.hint || err.code
-        ? {
-            details: err.details || null,
-            hint: err.hint || null,
-            code: err.code || null,
-          }
-        : null));
+  if (err?.type === 'entity.parse.failed') {
+    status = 400;
+    message = 'El cuerpo de la solicitud debe ser JSON válido';
+  } else if (err?.type === 'entity.too.large') {
+    status = 413;
+    message = 'La solicitud supera el tamaño permitido';
+  } else if (status >= 500) {
+    registrarErrorInterno(err);
+    message = mensajeErrorHttp(status);
+  } else {
+    message = mensajePublico(err?.message, 'Solicitud no válida');
+  }
 
-  const message =
-    esProduccion && status >= 500
-      ? "Error interno del servidor"
-      : err.message || "Error interno";
+  // Un error del parser puede contener el cuerpo recibido. Nunca devolverlo.
+  if (status < 500 && !['entity.parse.failed', 'entity.too.large'].includes(err?.type)) {
+    data = limpiarErrorPublico(err?.data ?? err?.errors ?? null);
+  }
 
   return res.status(status).json({
     success: false,

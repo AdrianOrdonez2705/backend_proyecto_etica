@@ -1,3 +1,4 @@
+const { errorOperacion } = require('../utils/erroresSeguros');
 const { obtenerClientePrivado } = require("../config/supabasePrivado");
 const { invalidarSesiones } = require("./sesion.service");
 const { procesarCambioCorreo, correoCambio } = require("./cambioCorreo.service");
@@ -698,7 +699,7 @@ class DocenteService {
               id_estudiante,
               nombre,
               id_nota,
-              error: "Error al actualizar la nota: " + errorUpdate.message,
+              error: errorOperacion(errorUpdate, 'No se pudo actualizar la nota'),
             });
             continue;
           }

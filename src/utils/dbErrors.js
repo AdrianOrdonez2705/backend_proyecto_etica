@@ -1,4 +1,4 @@
-const { esEntornoDesarrollo } = require("../config/entorno");
+const { registrarErrorInterno } = require('./erroresSeguros');
 const CODIGOS_CONECTIVIDAD = [
   "ECONNREFUSED",
   "ENOTFOUND",
@@ -76,29 +76,22 @@ function codigoDiagnostico(error) {
 }
 
 function respuestaConectividad(error) {
+  registrarErrorInterno(error);
   return {
     exito: false,
     errores: [
-      "No se pudo conectar con la base de datos (" +
-        codigoDiagnostico(error) +
-        "). Revisa la hora del sistema y SUPABASE_URL.",
+      'Servicio temporalmente no disponible. Intenta nuevamente más tarde.',
     ],
     mensaje: "Error de conectividad con la base de datos",
   };
 }
 
 function respuestaBaseDatos(error) {
-  // Falla segura: el texto técnico de la base solo se devuelve en desarrollo explícito.
-  const detalle = esEntornoDesarrollo()
-    ? ": " + recolectarTexto(error, 3).trim().slice(0, 300)
-    : "";
+  registrarErrorInterno(error);
   return {
     exito: false,
     errores: [
-      "La base de datos rechazó la consulta (" +
-        codigoDiagnostico(error) +
-        ")" +
-        detalle,
+      'No se pudo completar la operación',
     ],
     mensaje: "Error de base de datos",
   };

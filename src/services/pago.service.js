@@ -1,3 +1,4 @@
+const { errorOperacion } = require('../utils/erroresSeguros');
 const { obtenerClientePrivado } = require("../config/supabasePrivado");
 
 const { generarFacturaPDFBuffer } = require("../utils/facturaPdf");
@@ -292,7 +293,7 @@ async function pagarInscripcion(ci, idInscripcion, payload) {
       envio = {
         enviado: false,
         simulado: true,
-        detalle: "BREVO_API_KEY / BREVO_SENDER_EMAIL no configurado",
+        detalle: 'El servicio de correo no está disponible',
       };
     } else {
       const info = await enviarCorreo({
@@ -316,7 +317,7 @@ async function pagarInscripcion(ci, idInscripcion, payload) {
     envio = {
       enviado: false,
       simulado: !mailConfigurado(),
-      detalle: e?.message || "Error enviando factura",
+      detalle: errorOperacion(e, 'No se pudo generar o enviar la factura'),
     };
   }
 
