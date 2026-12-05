@@ -99,7 +99,7 @@ Los errores de JSON podían incluir contenido del cuerpo y los de tamaño necesi
 | `Permissions-Policy` | Desactiva cámara, micrófono, geolocalización, pagos del navegador y USB. |
 | `Cache-Control` | `no-store` |
 | `X-Powered-By` | Continúa desactivada en Express y se elimina mediante Helmet. |
-| `Strict-Transport-Security` | `max-age=31536000` solo si `NODE_ENV=production` y Express reconoce HTTPS. No se activa `includeSubDomains` para el backend sin conocer sus subdominios. |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload`, conservando la política de la rama `origin/jean`, solo si `NODE_ENV=production` y Express reconoce HTTPS. Se configura en una única instancia de Helmet. |
 
 En `app.js`:
 
@@ -243,3 +243,26 @@ La CSP de la API protege sus propias respuestas. El documento HTML del frontend 
 - [OWASP Top 10:2025 — A02 Security Misconfiguration](https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/)
 - [OWASP Top 10:2025 — A10 Mishandling of Exceptional Conditions](https://top10.owasp.org/2025/A10_2025-Mishandling_of_Exceptional_Conditions/)
 - [OWASP Developer Guide — Top Ten](https://devguide.owasp.org/en/02-foundations/05-top-ten/)
+
+## 10. Corrección de integración después del merge en `origin/jean`
+
+Esta comprobación actualiza los resultados históricos anteriores. El frontend y el backend se revisaron en sus ramas locales `origin/jean`, sin cambiar de rama, hacer commits ni push.
+
+Se corrigieron los bloqueos detectados:
+
+- Se eliminaron tres importaciones obsoletas de `config/supabase`, archivo que ya había sido retirado de la rama. Los servicios de docentes, inscripción y pagos ya utilizaban `obtenerClientePrivado`; no se restauró el cliente anterior ni se modificó la autenticación.
+- Se eliminó la segunda llamada a Helmet, que no tenía importación y además duplicaba la configuración. La política HSTS incorporada por la rama se conserva dentro de `seguridadHttp.middleware.js`, condicionada a producción con HTTPS.
+- Se unificó el manejo público de errores: SQL, códigos de proveedores y otros detalles técnicos no se devuelven tampoco en desarrollo. El diagnóstico acotado permanece en los registros internos; se mantienen estados HTTP y mensajes seguros de negocio.
+- Las pruebas de pagos se adaptaron al cliente privado actual. La prueba de fallo de permisos simula una sesión vigente para alcanzar la comprobación de permisos, respetando la revalidación de sesiones añadida por esta rama.
+
+Resultados reales después de la corrección:
+
+| Verificación | Resultado |
+| --- | --- |
+| `npm.cmd test` en el backend | **26 archivos, 319 pruebas aprobadas, 0 fallos y 0 omitidas**. |
+| `npm.cmd test` en el frontend | **34 pruebas aprobadas**, sin modificar sus archivos en esta corrección. |
+| Comprobación conjunta por HTTP | **9 casos aprobados** usando el `app.js` real y el normalizador real del frontend. |
+
+La comprobación conjunta cubrió carga y respuesta del servidor, JSON inválido 400, límite de tamaño 413, ruta sin autenticación 401, política de contraseñas 200, fallo interno 503, verificación MFA 200 con conservación del token, recuperación por POST 200 y solicitud pendiente de aprobación 202. También se verificaron CORS y `X-Request-Id`.
+
+Los datos, sesiones, correo y operaciones de aprobación se simularon en memoria; se impidió el acceso a Supabase y no se ejecutó el callback de arranque que inicia cron y purgas. Esto verifica la integración HTTP y de formatos, no un acceso real a servicios de producción. Se instalaron únicamente las dependencias del lockfile actual, incluyendo Swagger ya declarado por la rama.

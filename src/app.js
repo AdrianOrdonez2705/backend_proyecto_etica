@@ -39,12 +39,6 @@ const apiLimiter = rateLimit({
 });
 
 app.use(seguridadHttpMiddleware);
-app.use(
-  helmet({
-    // HSTS de 2 años, subdominios y apto para la lista de precarga (CWE-319).
-    strictTransportSecurity: { maxAge: 63072000, includeSubDomains: true, preload: true },
-  }),
-);
 // Las respuestas de la API son específicas de cada usuario: ningún navegador,
 // proxy o CDN (Cloudflare/Render) debe almacenarlas ni servirlas desde caché (CWE-525).
 app.use("/api", (req, res, next) => {

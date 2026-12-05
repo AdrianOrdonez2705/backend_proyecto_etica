@@ -1,4 +1,3 @@
-const supabase = require("../config/supabase");
 const { errorOperacion } = require('../utils/erroresSeguros');
 const { obtenerClientePrivado } = require("../config/supabasePrivado");
 const { invalidarSesiones } = require("./sesion.service");

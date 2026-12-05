@@ -49,14 +49,14 @@ describe("errorMiddleware", () => {
     expect(res.body).toEqual({ success: false, message: "Datos inválidos", data: null });
   });
 
-  it("solo expone detalles en desarrollo explícito", () => {
+  it("también oculta detalles técnicos en desarrollo explícito", () => {
     process.env.NODE_ENV = "development";
     const res = crearResMock();
 
     errorMiddleware({ status: 500, message: "detalle técnico", code: "42P01" }, {}, res, () => {});
 
-    expect(res.body.message).toBe("detalle técnico");
-    expect(res.body.data).toEqual({ details: null, hint: null, code: "42P01" });
+    expect(res.body.message).toBe("Error interno del servidor");
+    expect(res.body.data).toBeNull();
   });
 
   it("con NODE_ENV sin definir no registra la ruta /api/test", () => {

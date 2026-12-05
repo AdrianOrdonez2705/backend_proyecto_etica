@@ -16,7 +16,8 @@ const cabecerasApi = helmet({
   referrerPolicy: { policy: 'no-referrer' },
   strictTransportSecurity: false,
 });
-const hsts = helmet.strictTransportSecurity({ maxAge: 31536000, includeSubDomains: false });
+// Conserva la política HTTPS de esta rama sin instalar otra instancia de Helmet.
+const hsts = helmet.strictTransportSecurity({ maxAge: 63072000, includeSubDomains: true, preload: true });
 
 function seguridadHttpMiddleware(req, res, next) {
   res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');

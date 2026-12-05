@@ -113,7 +113,7 @@ describe('A02: cabeceras HTTP en el app real', () => {
   it('activa HSTS solo en producción con HTTPS reconocido por el proxy', async () => {
     process.env.NODE_ENV = 'production';
     const res = await fetch(`${origen}/normal`, { headers: { 'X-Forwarded-Proto': 'https' } });
-    expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000');
+    expect(res.headers.get('strict-transport-security')).toBe('max-age=63072000; includeSubDomains; preload');
   });
   it('omite HSTS en desarrollo aunque se use HTTPS', async () => {
     const res = await fetch(`${origen}/normal`, { headers: { 'X-Forwarded-Proto': 'https' } });
@@ -189,11 +189,18 @@ describe('A10: respuestas seguras y rechazo de operaciones', () => {
   });
   it('deniega acceso si falla la consulta de permisos', async () => {
     vi.spyOn(permisos, 'permisosDeUsuario').mockRejectedValue(new Error(DETALLE));
-    const token = JwtUtils.generarToken({ ci: 'fixture', nombre: 'Ana', rol: 'estudiante' });
-    const res = await fetch(`${origen}/autorizacion`, { headers: { Authorization: `Bearer ${token}` } });
-    expect(res.status).toBe(403);
-    expect(JSON.stringify(await res.json())).not.toContain(SECRETO);
-    expect(operaciones).not.toHaveBeenCalled();
+    // La rama ahora revalida sesiones: aislar esa dependencia para alcanzar
+    // el fallo de permisos que verifica este caso, sin consultar Supabase real.
+    const sesion = vi.spyOn(require('../../services/sesion.service'), 'validarSesion').mockResolvedValue(true);
+    try {
+      const token = JwtUtils.generarToken({ ci: 'fixture', nombre: 'Ana', rol: 'estudiante' });
+      const res = await fetch(`${origen}/autorizacion`, { headers: { Authorization: `Bearer ${token}` } });
+      expect(res.status).toBe(403);
+      expect(JSON.stringify(await res.json())).not.toContain(SECRETO);
+      expect(operaciones).not.toHaveBeenCalled();
+    } finally {
+      sesion.mockRestore();
+    }
   });
   it('correlaciona el diagnóstico interno sin serializar secretos', async () => {
     const res = await fetch(`${origen}/contexto`, { headers: { 'X-Request-Id': id } });

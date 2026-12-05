@@ -11,7 +11,7 @@ const paths = {
   pdfFactura: require.resolve('../../utils/facturaPdf'),
   inscripcion: require.resolve('../../services/inscripcion.service'),
   proceso: require.resolve('../../services/procesoAuditado.service'),
-  db: require.resolve('../../config/supabase'),
+  db: require.resolve('../../config/supabasePrivado'),
 };
 
 function ejecutar(codigo) {
@@ -67,14 +67,15 @@ describe('A10: errores parciales dentro de respuestas exitosas', () => {
 
   it('conserva un pago simulado confirmado aunque falle el envío y oculta su causa técnica', () => ejecutar(`
     const pendiente = { materia_id_materia: 'SIS-111', estado: 'PENDIENTE_PAGO', fecha_inicio:'2026-01-01', fecha_fin:'2027-01-01', materia: { id_materia:'SIS-111',nombre:'Curso',monto:100 } };
-    reemplazar(paths.db, { from(tabla) {
+    const clienteFalso = { from(tabla) {
       const q = {
         select() {return q;}, eq() {return q;}, insert() {return q;}, update() {return q;},
         maybeSingle: async () => ({data:{id_inscripcion:1,usuario_ci:'fixture'},error:null}),
         single: async () => ({data:tabla==='factura' ? {id_factura:7,total:100} : tabla==='pagos' ? {id_pago:8,estado:'PAGADO'} : {...pendiente,estado:'INSCRITO'},error:null}),
         then(ok,no) {return Promise.resolve({data:[pendiente],error:null}).then(ok,no);}
       }; return q;
-    }});
+    }};
+    reemplazar(paths.db, { obtenerClientePrivado: () => clienteFalso });
     reemplazar(paths.correo, { estaConfigurado: () => true, enviarCorreo: async () => assert.fail('No debe enviar sin PDF') });
     reemplazar(paths.pdfFactura, { generarFacturaPDFBuffer: async () => { throw new Error(secreto); } });
     const resultado = await require(paths.pagos).pagarInscripcion('fixture',1,{nit_ci:'123',razon_social:'Ana',correo:'ana@example.com',metodo_pago:'QR'});

@@ -142,7 +142,8 @@ describe("utils/dbErrors - respuestaFalloDb", () => {
     delete process.env.NODE_ENV;
     try {
       const respuesta = dbErrors.respuestaFalloDb({ code: "42501", message: "permission denied for table materia", details: null, hint: "GRANT ..." });
-      expect(respuesta.errores[0]).toBe("La base de datos rechazó la consulta (42501)");
+      expect(respuesta.errores[0]).toBe('No se pudo completar la operación');
+      expect(JSON.stringify(respuesta)).not.toMatch(/42501|permission denied|GRANT/);
     } finally {
       process.env.NODE_ENV = anterior;
     }
