@@ -24,6 +24,28 @@ it('solo usa la IP del borde de Render si el peer está autorizado', () => {
   expect(obtenerIpAuditoria({ ...req, socket: { remoteAddress: '10.1.2.4' } }, env)).toBeNull();
   expect(obtenerIpAuditoria({ ...req, headers: { 'x-forwarded-for': '192.0.2.5' } }, env)).toBeNull();
   expect(obtenerIpAuditoria({ ...req, headers: { 'cf-connecting-ip': '192.0.2.5, 192.0.2.6' } }, env)).toBeNull();
+  // Con peers configurados no se cae al modo de borde aunque esté activo.
+  expect(obtenerIpAuditoria({ ...req, socket: { remoteAddress: '10.1.2.4' } }, { ...env, LOG_IP_RENDER_EDGE_HEADER: 'true' })).toBeNull();
+});
+it('en modo borde de Render toma CF-Connecting-IP solo si es pública y coherente', () => {
+  const env = { RENDER: 'true', LOG_IP_RENDER_EDGE_HEADER: 'true' };
+  const req = (headers) => ({ socket: { remoteAddress: '10.214.7.33' }, headers });
+  expect(obtenerIpAuditoria(req({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.1' }), env)).toBe('203.0.113.7');
+  expect(obtenerIpAuditoria(req({ 'cf-connecting-ip': '2606:4700::1' }), env)).toBe('2606:4700::1');
+  expect(obtenerIpAuditoria(req({ 'cf-connecting-ip': '203.0.113.7', 'true-client-ip': '203.0.113.7' }), env)).toBe('203.0.113.7');
+  // Desactivado, fuera de Render o sin la cabecera de Cloudflare: sin IP.
+  expect(obtenerIpAuditoria(req({ 'cf-connecting-ip': '203.0.113.7' }), { RENDER: 'true' })).toBeNull();
+  expect(obtenerIpAuditoria(req({ 'cf-connecting-ip': '203.0.113.7' }), { ...env, LOG_IP_RENDER_EDGE_HEADER: '1' })).toBeNull();
+  expect(obtenerIpAuditoria(req({ 'cf-connecting-ip': '203.0.113.7' }), { ...env, RENDER: 'false' })).toBeNull();
+  expect(obtenerIpAuditoria(req({ 'x-forwarded-for': '203.0.113.7', 'true-client-ip': '203.0.113.7' }), env)).toBeNull();
+  // Valores malformados, múltiples, internos o incoherentes: sin IP.
+  for (const valor of ['203.0.113.7, 198.51.100.1', '203.0.113.0/24', 'no-es-ip', '10.0.0.8', '127.0.0.1', '172.20.1.1', '192.168.1.1', '100.64.0.1', '169.254.1.1', '::1', 'fd00::1', 'fe80::1', '::ffff:a00:1', '0.0.0.0', '224.0.0.1']) {
+    expect(obtenerIpAuditoria(req({ 'cf-connecting-ip': valor }), env)).toBeNull();
+  }
+  expect(obtenerIpAuditoria(req({ 'cf-connecting-ip': '203.0.113.7', 'true-client-ip': '198.51.100.1' }), env)).toBeNull();
+  expect(obtenerIpAuditoria(req({ 'cf-connecting-ip': '203.0.113.7', 'true-client-ip': '' }), env)).toBeNull();
+  // El modo local sigue teniendo prioridad.
+  expect(obtenerIpAuditoria({ ...req({ 'cf-connecting-ip': '203.0.113.7' }), app: { get: () => 1 } }, { ...env, LOG_IP_LOCAL_ONLY: 'true' })).toBeNull();
 });
 const carpetas = [], colas = [];
 const secretoAnterior = process.env.LOG_HASH_SECRET;
