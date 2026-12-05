@@ -1,5 +1,6 @@
 const supabase = require("../config/supabase");
 const { errorOperacion } = require('../utils/erroresSeguros');
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 
 const { generarFacturaPDFBuffer } = require("../utils/facturaPdf");
 const {
@@ -35,7 +36,7 @@ function mailConfigurado() {
 }
 
 async function obtenerInscripcionDelEstudiante(ci, idInscripcion) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("inscripcion")
     .select("id_inscripcion, usuario_ci, fecha_inscripcion")
     .eq("id_inscripcion", Number(idInscripcion))
@@ -52,7 +53,7 @@ async function obtenerInscripcionDelEstudiante(ci, idInscripcion) {
 }
 
 async function obtenerDetallesPendientes(idInscripcion) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       `
@@ -90,7 +91,7 @@ async function obtenerDetallesPendientes(idInscripcion) {
 async function marcarInscrito(idInscripcion) {
   const hoy = hoyISO();
 
-  const { data: pendientes, error: pendientesErr } = await supabase
+  const { data: pendientes, error: pendientesErr } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       `
@@ -122,7 +123,7 @@ async function marcarInscrito(idInscripcion) {
 
     const nuevoEstadoAcademico = debeEstarEnCurso ? "EN_CURSO" : null;
 
-    const { data, error } = await supabase
+    const { data, error } = await obtenerClientePrivado()
       .from("inscripciones_materia")
       .update({
         estado: "INSCRITO",
@@ -154,7 +155,7 @@ async function marcarInscrito(idInscripcion) {
 async function crearFactura(ci, total, datosFactura) {
   const { nit_ci, razon_social, correo } = datosFactura || {};
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("factura")
     .insert([
       {
@@ -177,7 +178,7 @@ async function crearFactura(ci, total, datosFactura) {
 }
 
 async function registrarPago(idInscripcion, idFactura, total, metodo) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("pagos")
     .insert([
       {
@@ -337,7 +338,7 @@ async function pagarInscripcion(ci, idInscripcion, payload) {
 }
 
 async function obtenerFactura(ci, idFactura) {
-  const { data: factura, error } = await supabase
+  const { data: factura, error } = await obtenerClientePrivado()
     .from("factura")
     .select(
       "id_factura, usuario_ci, fecha_emision, hora, total, nit_ci, razon_social, correo",
@@ -352,7 +353,7 @@ async function obtenerFactura(ci, idFactura) {
     throw makeError(403, "No autorizado para ver esta factura");
   }
 
-  const { data: pagos, error: pagosErr } = await supabase
+  const { data: pagos, error: pagosErr } = await obtenerClientePrivado()
     .from("pagos")
     .select(
       "id_pago, inscripcion_id_inscripcion, factura_id_factura, monto, fecha, metodo_pago, estado",

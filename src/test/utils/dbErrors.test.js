@@ -136,4 +136,15 @@ describe("utils/dbErrors - respuestaFalloDb", () => {
     expect(respuesta.errores).toEqual(['No se pudo completar la operación']);
     expect(JSON.stringify(respuesta)).not.toContain('x'.repeat(20));
   });
+
+  it("fuera de desarrollo no devuelve el texto técnico de la base", () => {
+    const anterior = process.env.NODE_ENV;
+    delete process.env.NODE_ENV;
+    try {
+      const respuesta = dbErrors.respuestaFalloDb({ code: "42501", message: "permission denied for table materia", details: null, hint: "GRANT ..." });
+      expect(respuesta.errores[0]).toBe("La base de datos rechazó la consulta (42501)");
+    } finally {
+      process.env.NODE_ENV = anterior;
+    }
+  });
 });

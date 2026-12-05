@@ -1,13 +1,17 @@
-const bcrypt = require("bcrypt");
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 const LoginId = require("../utils/loginId");
 const PasswordUtils = require("../utils/password");
 const { crearUsuarioAuditado } = require('./auditoriaPrivilegios.service');
+const EncryptUtils = require("../utils/encrypt");
+const { invalidarSesiones } = require("./sesion.service");
+const { procesarCambioCorreo, correoCambio } = require("./cambioCorreo.service");
 
-const SALT_ROUNDS = 10;
+// Columnas que usan los llamadores de findUserByCI. Nunca incluir `contrasenia`.
+const SELECT_USUARIO_ESTUDIANTE =
+  "ci, rol_id_rol, nombre, apellido_paterno, apellido_materno, login_id, correo, telefono, fecha_nac, direccion, carrera_usuario, estado";
 
 async function getRolIdByName(nombreRol) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("rol")
     .select("id_rol, rol")
     .ilike("rol", nombreRol)
@@ -23,9 +27,9 @@ async function getRolIdByName(nombreRol) {
 }
 
 async function findUserByCI(ci) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
-    .select("*")
+    .select(SELECT_USUARIO_ESTUDIANTE)
     .eq("ci", String(ci))
     .maybeSingle();
 
@@ -37,7 +41,7 @@ async function validateCarreraCodigo(codigo) {
   if (codigo === undefined) return undefined;
   if (codigo === null || codigo === "") return null;
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("carrera")
     .select("codigo")
     .eq("codigo", codigo)
@@ -62,8 +66,17 @@ const SELECT_ESTUDIANTE_CON_CARRERA = `
     )
 `;
 
+// Privacidad por defecto: el listado no expone teléfono, dirección ni fecha de nacimiento.
+const SELECT_LISTADO = `
+    ci, login_id, nombre, apellido_paterno, apellido_materno, correo, estado, rol_id_rol, carrera_usuario,
+    carrera:carrera!usuario_carrera_usuario_fkey (
+        codigo,
+        nombre
+    )
+`;
+
 async function existeLoginId(loginId) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci")
     .eq("login_id", loginId)
@@ -114,7 +127,7 @@ async function createStudent(payload) {
     throw err;
   }
 
-  const { data: existingEmail, error: errEmail } = await supabase
+  const { data: existingEmail, error: errEmail } = await obtenerClientePrivado()
     .from("usuario")
     .select("correo")
     .eq("correo", correo)
@@ -136,7 +149,7 @@ async function createStudent(payload) {
   });
   const loginId = await LoginId.generarUnico(baseLoginId, existeLoginId);
   const contraseniaInicial = PasswordUtils.generar();
-  const passwordHash = await bcrypt.hash(contraseniaInicial, SALT_ROUNDS);
+  const passwordHash = await EncryptUtils.hashPassword(contraseniaInicial);
   const codigoCarrera = await validateCarreraCodigo(carrera_usuario ?? carrera);
 
   await crearUsuarioAuditado({
@@ -154,7 +167,7 @@ async function createStudent(payload) {
         carrera_usuario: codigoCarrera ?? null,
         estado: true,
   });
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from('usuario')
     .select(SELECT_ESTUDIANTE_CON_CARRERA)
     .eq('ci', String(ci))
@@ -167,9 +180,9 @@ async function createStudent(payload) {
 async function listStudents() {
   const rol_id_rol = await getRolIdByName("ESTUDIANTE");
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
-    .select(SELECT_ESTUDIANTE_CON_CARRERA)
+    .select(SELECT_LISTADO)
     .eq("rol_id_rol", rol_id_rol)
     .eq("estado", true)
     .order("nombre", { ascending: true });
@@ -181,7 +194,7 @@ async function listStudents() {
 async function getStudentByCI(ci) {
   const rol_id_rol = await getRolIdByName("ESTUDIANTE");
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .select(SELECT_ESTUDIANTE_CON_CARRERA)
     .eq("ci", String(ci))
@@ -232,7 +245,7 @@ async function updateStudent(ci, payload) {
   }
 
   if (updates.correo && updates.correo !== existing.correo) {
-    const { data: emailTaken, error: emailErr } = await supabase
+    const { data: emailTaken, error: emailErr } = await obtenerClientePrivado()
       .from("usuario")
       .select("correo")
       .eq("correo", updates.correo)
@@ -246,7 +259,7 @@ async function updateStudent(ci, payload) {
     }
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .update(updates)
     .eq("ci", String(ci))
@@ -254,6 +267,9 @@ async function updateStudent(ci, payload) {
     .single();
 
   if (error) throw error;
+  if (correoCambio(existing.correo, updates.correo)) {
+    await procesarCambioCorreo({ ci, correoAnterior: existing.correo });
+  }
   return data;
 }
 
@@ -266,7 +282,7 @@ async function deleteStudent(ci) {
     throw err;
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .update({ estado: false })
     .eq("ci", String(ci))
@@ -274,6 +290,7 @@ async function deleteStudent(ci) {
     .single();
 
   if (error) throw error;
+  await invalidarSesiones(ci);
   return { deleted: true, ci: data.ci, estado: data.estado };
 }
 
@@ -303,7 +320,7 @@ async function assignCarrera(ci, payload, user) {
     throw err;
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .update({ carrera_usuario: codigoCarrera })
     .eq("ci", String(ci))
@@ -345,7 +362,7 @@ async function inscribirseCarrera(ci, payload) {
     throw err;
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .update({ carrera_usuario: codigoCarrera })
     .eq("ci", String(ci))
@@ -371,7 +388,7 @@ async function getMiCarrera(ci) {
     throw err;
   }
 
-  const { data: carrera, error: errorCarrera } = await supabase
+  const { data: carrera, error: errorCarrera } = await obtenerClientePrivado()
     .from("carrera")
     .select("codigo, nombre, descripcion, duracion")
     .eq("codigo", estudiante.carrera_usuario)
@@ -379,14 +396,14 @@ async function getMiCarrera(ci) {
 
   if (errorCarrera) throw errorCarrera;
 
-  const { count: totalMaterias, error: errorTotal } = await supabase
+  const { count: totalMaterias, error: errorTotal } = await obtenerClientePrivado()
     .from("materia")
     .select("id_materia", { count: "exact", head: true })
     .eq("carrera_codigo", estudiante.carrera_usuario);
 
   if (errorTotal) throw errorTotal;
 
-  const { data: inscripciones, error: errorInscripciones } = await supabase
+  const { data: inscripciones, error: errorInscripciones } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       `
@@ -434,7 +451,7 @@ async function getMiCarrera(ci) {
 }
 
 async function obtenerNotasPorMateria(estudianteId, materiaId) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("notas")
     .select("calificacion")
     .eq("usuario_ci", estudianteId)
@@ -461,7 +478,7 @@ async function getMiPerfil(ci) {
   let carreraNombre = null;
 
   if (estudiante.carrera_usuario) {
-    const { data: carrera, error: carreraError } = await supabase
+    const { data: carrera, error: carreraError } = await obtenerClientePrivado()
       .from("carrera")
       .select("codigo, nombre")
       .eq("codigo", estudiante.carrera_usuario)
@@ -471,7 +488,7 @@ async function getMiPerfil(ci) {
     carreraNombre = carrera?.nombre || null;
   }
 
-  const { data: inscripciones, error: inscripcionesError } = await supabase
+  const { data: inscripciones, error: inscripcionesError } = await obtenerClientePrivado()
     .from("inscripcion")
     .select("id_inscripcion")
     .eq("usuario_ci", String(ci));
@@ -498,7 +515,7 @@ async function getMiPerfil(ci) {
     };
   }
 
-  const { data: materiasEnCurso, error: materiasError } = await supabase
+  const { data: materiasEnCurso, error: materiasError } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       `

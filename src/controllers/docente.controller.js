@@ -1,5 +1,6 @@
 const docenteService = require("../services/docente.service");
-const { esMateriaDeDocente } = require("../utils/propiedad");
+// La propiedad de la materia se verifica en la ruta (verificarPropiedadMateria).
+const { responderSiObjetivoProtegido } = require("../utils/objetivoProtegido");
 
 class DocenteController {
   async registrarDocente(req, res) {
@@ -81,7 +82,7 @@ class DocenteController {
       res.status(500).json({
         exito: false,
         mensaje: "Error interno del servidor",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }
@@ -110,7 +111,7 @@ class DocenteController {
       res.status(500).json({
         exito: false,
         mensaje: "Error al verificar el carnet",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }
@@ -130,7 +131,7 @@ class DocenteController {
       res.status(500).json({
         exito: false,
         mensaje: "Error al obtener los docentes",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }
@@ -168,13 +169,14 @@ class DocenteController {
       res.status(500).json({
         exito: false,
         mensaje: "Error al obtener el docente",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }
 
   async editarDocente(req, res) {
     try {
+      if (await responderSiObjetivoProtegido(req, res)) return;
       const { ci } = req.params;
       const datosActualizar = req.body;
 
@@ -246,13 +248,14 @@ class DocenteController {
       res.status(500).json({
         exito: false,
         mensaje: "Error al editar el docente",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }
 
   async eliminarDocente(req, res) {
     try {
+      if (await responderSiObjetivoProtegido(req, res)) return;
       const { ci } = req.params;
 
       if (!ci) {
@@ -280,7 +283,7 @@ class DocenteController {
       res.status(500).json({
         exito: false,
         mensaje: "Error al eliminar el docente",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }
@@ -317,7 +320,7 @@ class DocenteController {
       res.status(500).json({
         exito: false,
         mensaje: "Error al obtener las materias del docente",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }
@@ -330,15 +333,6 @@ class DocenteController {
         return res.status(400).json({
           exito: false,
           mensaje: "El código de la materia es requerido",
-        });
-      }
-
-      const esDueno = await esMateriaDeDocente(id_materia, req.usuario.ci);
-      if (!esDueno) {
-        return res.status(403).json({
-          exito: false,
-          mensaje: "Acceso prohibido",
-          errores: ["La materia no pertenece al docente autenticado"],
         });
       }
 
@@ -355,7 +349,7 @@ class DocenteController {
       res.status(500).json({
         exito: false,
         mensaje: "Error al procesar la lista de notas",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }
@@ -369,15 +363,6 @@ class DocenteController {
           exito: false,
           mensaje:
             "Cuerpo de solicitud inválido. Se requiere id_materia y el arreglo de notas.",
-        });
-      }
-
-      const esDueno = await esMateriaDeDocente(id_materia, req.usuario.ci);
-      if (!esDueno) {
-        return res.status(403).json({
-          exito: false,
-          mensaje: "La materia no pertenece al docente autenticado",
-          errores: ["La materia no pertenece al docente autenticado"],
         });
       }
 
@@ -401,7 +386,7 @@ class DocenteController {
       res.status(500).json({
         exito: false,
         mensaje: "Error interno al registrar notas",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }
@@ -428,7 +413,7 @@ class DocenteController {
     } catch (error) {
       console.error("Error en editarNotas controller:", error);
 
-      if (error.message.includes("no pertenece al docente autenticado")) {
+      if (error.status === 403) {
         return res.status(403).json({
           exito: false,
           mensaje: error.message,
@@ -451,7 +436,7 @@ class DocenteController {
       res.status(500).json({
         exito: false,
         mensaje: "Error interno al editar notas",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }
@@ -470,7 +455,7 @@ class DocenteController {
       res.status(500).json({
         exito: false,
         mensaje: "Error al obtener los docentes",
-        errores: [error.message],
+        errores: ["Error interno del servidor"],
       });
     }
   }

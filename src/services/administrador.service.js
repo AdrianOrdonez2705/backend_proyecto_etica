@@ -1,12 +1,31 @@
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 
 const EncryptUtils = require("../utils/encrypt");
 const LoginId = require("../utils/loginId");
 const PasswordUtils = require("../utils/password");
 const { crearUsuarioAuditado } = require('./auditoriaPrivilegios.service');
+const { invalidarSesiones } = require("./sesion.service");
+const { procesarCambioCorreo, correoCambio } = require("./cambioCorreo.service");
+
+// Privacidad por defecto: el listado solo devuelve lo mínimo.
+const SELECT_LISTADO =
+  "ci, login_id, nombre, apellido_paterno, apellido_materno, correo, estado, rol_id_rol";
+// Columnas devueltas tras editar o eliminar. Nunca incluir `contrasenia`.
+const SELECT_DETALLE =
+  "ci, rol_id_rol, nombre, apellido_paterno, apellido_materno, login_id, correo, telefono, fecha_nac, direccion, estado";
+
+async function idRolAdministrador() {
+  const { data, error } = await obtenerClientePrivado()
+    .from("rol")
+    .select("id_rol")
+    .eq("rol", "administrador")
+    .single();
+  if (error) throw error;
+  return data.id_rol;
+}
 
 async function existeLoginId(loginId) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci")
     .eq("login_id", loginId)
@@ -54,7 +73,7 @@ class AdministradorService {
         };
       }
 
-      const { data: existeCi } = await supabase
+      const { data: existeCi } = await obtenerClientePrivado()
         .from("usuario")
         .select("ci")
         .eq("ci", ci)
@@ -68,7 +87,7 @@ class AdministradorService {
         };
       }
 
-      const { data: existeCorreo } = await supabase
+      const { data: existeCorreo } = await obtenerClientePrivado()
         .from("usuario")
         .select("correo")
         .eq("correo", correo)
@@ -103,7 +122,7 @@ class AdministradorService {
         };
       }
 
-      const { data: rolAdministrador, error: errorRolAdministrador } = await supabase
+      const { data: rolAdministrador, error: errorRolAdministrador } = await obtenerClientePrivado()
         .from('rol').select('id_rol').eq('rol', 'administrador').single();
       if (errorRolAdministrador) throw errorRolAdministrador;
       const datosParaInsertar = {
@@ -123,7 +142,7 @@ class AdministradorService {
       };
 
       await crearUsuarioAuditado(datosParaInsertar);
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("usuario")
         .select('ci,rol_id_rol,nombre,apellido_paterno,apellido_materno,login_id,correo,telefono,fecha_nac,direccion,carrera_usuario,estado')
         .eq('ci', String(ci));
@@ -161,24 +180,10 @@ class AdministradorService {
 
   async obtenerAdministradores() {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("usuario")
-        .select(
-          `
-                    ci,
-                    rol_id_rol,
-                    nombre,
-                    apellido_paterno,
-                    apellido_materno,
-                    login_id,
-                    telefono,
-                    fecha_nac,
-                    direccion,
-                    correo,
-                    estado
-                `,
-        )
-        .eq("rol_id_rol", 1)
+        .select(SELECT_LISTADO)
+        .eq("rol_id_rol", await idRolAdministrador())
         .eq("estado", true);
 
       if (error) {
@@ -224,11 +229,11 @@ class AdministradorService {
         };
       }
 
-      const { data: adminExistente, error: errorExistente } = await supabase
+      const { data: adminExistente, error: errorExistente } = await obtenerClientePrivado()
         .from("usuario")
-        .select("ci, rol_id_rol")
+        .select("ci, rol_id_rol, correo")
         .eq("ci", ci)
-        .eq("rol_id_rol", 1)
+        .eq("rol_id_rol", await idRolAdministrador())
         .single();
 
       if (errorExistente || !adminExistente) {
@@ -282,7 +287,7 @@ class AdministradorService {
         if (!emailRegex.test(datosFiltrados.correo)) {
           erroresValidacion.push("El correo electrónico no es válido");
         } else {
-          const { data: correoTomado } = await supabase
+          const { data: correoTomado } = await obtenerClientePrivado()
             .from("usuario")
             .select("ci")
             .eq("correo", datosFiltrados.correo)
@@ -330,12 +335,12 @@ class AdministradorService {
         };
       }
 
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("usuario")
         .update(datosFiltrados)
         .eq("ci", ci)
-        .eq("rol_id_rol", 1)
-        .select();
+        .eq("rol_id_rol", adminExistente.rol_id_rol)
+        .select(SELECT_DETALLE);
 
       if (error) {
         console.error("Error al actualizar en Supabase:", error);
@@ -349,9 +354,13 @@ class AdministradorService {
       const respuestaData = { ...data[0] };
       delete respuestaData.contrasenia;
 
+      if (correoCambio(adminExistente.correo, datosFiltrados.correo)) {
+        await procesarCambioCorreo({ ci, correoAnterior: adminExistente.correo });
+      }
+
       return {
         exito: true,
-        data: data[0],
+        data: respuestaData,
         mensaje: "Administrador actualizado exitosamente",
         camposActualizados: Object.keys(datosFiltrados),
       };
@@ -375,11 +384,11 @@ class AdministradorService {
         };
       }
 
-      const { data: adminExistente, error: errorExistente } = await supabase
+      const { data: adminExistente, error: errorExistente } = await obtenerClientePrivado()
         .from("usuario")
-        .select("ci, nombre, estado")
+        .select("ci, nombre, estado, rol_id_rol")
         .eq("ci", ci)
-        .eq("rol_id_rol", 1)
+        .eq("rol_id_rol", await idRolAdministrador())
         .single();
 
       if (errorExistente || !adminExistente) {
@@ -398,12 +407,12 @@ class AdministradorService {
         };
       }
 
-      const { data, error } = await supabase
+      const { data, error } = await obtenerClientePrivado()
         .from("usuario")
         .update({ estado: false })
         .eq("ci", ci)
-        .eq("rol_id_rol", 1)
-        .select();
+        .eq("rol_id_rol", adminExistente.rol_id_rol)
+        .select(SELECT_DETALLE);
 
       if (error) {
         console.error("Error al eliminar administrador:", error);
@@ -413,6 +422,8 @@ class AdministradorService {
           mensaje: "Error al eliminar administrador",
         };
       }
+
+      await invalidarSesiones(ci);
 
       return {
         exito: true,

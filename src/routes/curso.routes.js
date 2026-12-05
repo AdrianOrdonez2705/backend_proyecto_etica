@@ -6,6 +6,7 @@ const {
   verificarPermisoCodigo,
 } = require("../middlewares/auth.middleware");
 
+const { validarParametros } = require("../middlewares/validarParametros.middleware");
 const router = Router();
 
 router.post(
@@ -25,6 +26,7 @@ router.get(
 router.get(
   "/:id",
   verificarAutenticacion,
+  validarParametros({ id: "entero" }),
   verificarPermisoCodigo("materias.ver"),
   controller.obtenerCurso,
 );
@@ -32,6 +34,7 @@ router.get(
 router.get(
   "/:id/estudiantes-pagos",
   verificarAutenticacion,
+  validarParametros({ id: "entero" }),
   verificarPermisoCodigo("materias.ver"),
   controller.obtenerEstudiantesPagosCurso,
 );
@@ -39,6 +42,7 @@ router.get(
 router.get(
   "/:id/resumen-pagos",
   verificarAutenticacion,
+  validarParametros({ id: "entero" }),
   verificarPermisoCodigo("materias.ver"),
   controller.obtenerResumenPagosCurso,
 );
@@ -46,6 +50,7 @@ router.get(
 router.put(
   "/:id",
   verificarAutenticacion,
+  validarParametros({ id: "entero" }),
   verificarPermisoCodigo("materias.editar"),
   controller.actualizarCurso,
 );
@@ -53,6 +58,7 @@ router.put(
 router.delete(
   "/:id",
   verificarAutenticacion,
+  validarParametros({ id: "entero" }),
   verificarPermisoCodigo("materias.eliminar"),
   controller.eliminarCurso,
 );

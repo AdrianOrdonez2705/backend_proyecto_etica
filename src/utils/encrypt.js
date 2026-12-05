@@ -1,6 +1,6 @@
 const bcrypt = require("bcrypt");
 
-const SALT_ROUNDS = 10;
+const SALT_ROUNDS = 12;
 
 class EncryptUtils {
   static async hashPassword(password) {
@@ -31,41 +31,15 @@ class EncryptUtils {
     }
   }
 
-  static validarFortalezaPassword(password) {
-    const errores = [];
-
-    if (!password) {
-      errores.push("La contraseña es requerida");
-      return { valida: false, errores };
+  static obtenerRondas(hash) {
+    try {
+      return bcrypt.getRounds(hash);
+    } catch (error) {
+      return 0;
     }
-
-    if (password.length < 14) {
-      errores.push("La contraseña debe tener al menos 14 caracteres");
-    }
-
-    if (!/[A-Z]/.test(password)) {
-      errores.push("La contraseña debe contener al menos una letra mayúscula");
-    }
-
-    if (!/[a-z]/.test(password)) {
-      errores.push("La contraseña debe contener al menos una letra minúscula");
-    }
-
-    if (!/[0-9]/.test(password)) {
-      errores.push("La contraseña debe contener al menos un número");
-    }
-
-    if (!/[!@#$%^&*]/.test(password)) {
-      errores.push(
-        "La contraseña debe contener al menos un carácter especial (!@#$%^&*)",
-      );
-    }
-
-    return {
-      valida: errores.length === 0,
-      errores,
-    };
   }
+
 }
 
 module.exports = EncryptUtils;
+module.exports.SALT_ROUNDS = SALT_ROUNDS;

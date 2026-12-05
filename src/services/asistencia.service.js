@@ -1,4 +1,4 @@
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 
 async function registrarAsistenciaClase(materiaId, fecha, asistencias) {
   const registros = asistencias.map((a) => ({
@@ -8,7 +8,7 @@ async function registrarAsistenciaClase(materiaId, fecha, asistencias) {
     estado: a.estado,
   }));
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("asistencia")
     .insert(registros)
     .select();
@@ -22,7 +22,7 @@ async function registrarAsistenciaClase(materiaId, fecha, asistencias) {
 
 async function obtenerHistorialMateria(materiaId) {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await obtenerClientePrivado()
       .from("inscripciones_materia")
       .select(
         `
@@ -78,7 +78,7 @@ async function obtenerHistorialMateria(materiaId) {
 }
 
 async function misAsistenciasPorMateria(estudianteId, materiaId) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("asistencia")
     .select("estado")
     .eq("usuario_ci", estudianteId)

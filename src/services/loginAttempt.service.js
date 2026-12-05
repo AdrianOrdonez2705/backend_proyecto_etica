@@ -1,4 +1,3 @@
-const supabase = require("../config/supabase");
 const { obtenerClientePrivado } = require('../config/supabasePrivado');
 const { registrarEvento } = require('./eventos.service');
 
@@ -11,6 +10,11 @@ const IP_VENTANA_MIN = 15;
 const IP_BLOQUEO_SEG = 15 * 60;
 
 const RETENCION_DIAS = 30;
+
+// Bloqueo por cuenta independiente de la IP.
+const GLOBAL_MAX_FALLOS = 10;
+const GLOBAL_VENTANA_MIN = 15;
+const GLOBAL_BLOQUEO_SEG = 15 * 60;
 
 let ultimaPurga = 0;
 
@@ -77,6 +81,45 @@ async function ipBloqueada(ip) {
   if (error) throw error;
   if ((count || 0) >= IP_MAX_FALLOS) {
     return { bloqueado: true, retry_after_segundos: IP_BLOQUEO_SEG };
+  }
+  return { bloqueado: false, retry_after_segundos: 0 };
+}
+
+/**
+ * Cuenta los fallos de un Login ID desde cualquier IP en los últimos 15 minutos,
+ * empezando después del último intento exitoso (login correcto, desbloqueo
+ * administrativo o restablecimiento), para que el desbloqueo libere la cuenta.
+ */
+async function bloqueoGlobalCuenta(loginId) {
+  const identificador = normalizarLoginId(loginId);
+  let desde = new Date(Date.now() - GLOBAL_VENTANA_MIN * 60000);
+
+  const { data: ultimoExito, error: errorExito } = await obtenerClientePrivado()
+    .from("intento_login")
+    .select("creado_en")
+    .eq("identificador", identificador)
+    .eq("exitoso", true)
+    .gte("creado_en", desde.toISOString())
+    .order("creado_en", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (errorExito) throw errorExito;
+  if (ultimoExito?.creado_en) {
+    const exito = new Date(ultimoExito.creado_en);
+    if (exito.getTime() > desde.getTime()) desde = exito;
+  }
+
+  const { count, error } = await obtenerClientePrivado()
+    .from("intento_login")
+    .select("id", { count: "exact", head: true })
+    .eq("identificador", identificador)
+    .eq("exitoso", false)
+    .gt("creado_en", desde.toISOString());
+
+  if (error) throw error;
+  if ((count || 0) >= GLOBAL_MAX_FALLOS) {
+    return { bloqueado: true, retry_after_segundos: GLOBAL_BLOQUEO_SEG };
   }
   return { bloqueado: false, retry_after_segundos: 0 };
 }
@@ -206,7 +249,7 @@ async function purgarAntiguos() {
       console.error("Error al purgar intento_login:", errorIntentos);
     }
 
-    const { error: errorTokens } = await supabase
+    const { error: errorTokens } = await obtenerClientePrivado()
       .from("recuperacion_contrasenia")
       .delete()
       .lt("creado_en", limite);
@@ -233,10 +276,14 @@ module.exports = {
   IP_MAX_FALLOS,
   IP_VENTANA_MIN,
   IP_BLOQUEO_SEG,
+  GLOBAL_MAX_FALLOS,
+  GLOBAL_VENTANA_MIN,
+  GLOBAL_BLOQUEO_SEG,
   normalizarLoginId,
   segundosHasta,
   estadoBloqueo,
   ipBloqueada,
+  bloqueoGlobalCuenta,
   registrarIntento,
   registrarFallo,
   registrarExito,

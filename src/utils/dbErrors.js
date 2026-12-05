@@ -1,5 +1,5 @@
 const { registrarErrorInterno } = require('./erroresSeguros');
-
+const { esEntornoDesarrollo } = require("../config/entorno");
 const CODIGOS_CONECTIVIDAD = [
   "ECONNREFUSED",
   "ENOTFOUND",
@@ -89,10 +89,17 @@ function respuestaConectividad(error) {
 
 function respuestaBaseDatos(error) {
   registrarErrorInterno(error);
+  // Falla segura: el texto técnico de la base solo se devuelve en desarrollo explícito.
+  const detalle = esEntornoDesarrollo()
+    ? ": " + recolectarTexto(error, 3).trim().slice(0, 300)
+    : "";
   return {
     exito: false,
     errores: [
-      'No se pudo completar la operación',
+      "La base de datos rechazó la consulta (" +
+        codigoDiagnostico(error) +
+        ")" +
+        detalle,
     ],
     mensaje: "Error de base de datos",
   };

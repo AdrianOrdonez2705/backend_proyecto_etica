@@ -73,7 +73,7 @@ class RecuperacionController {
 
   async verificarToken(req, res) {
     try {
-      const token = req.query.token;
+      const token = req.body?.token;
 
       if (!token) {
         return res.status(400).json({

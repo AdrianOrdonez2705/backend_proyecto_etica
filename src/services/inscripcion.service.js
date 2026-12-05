@@ -1,5 +1,6 @@
 const supabase = require("../config/supabase");
 const { errorOperacion } = require('../utils/erroresSeguros');
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 
 function makeError(status, message, data = null) {
   const err = new Error(message);
@@ -17,7 +18,7 @@ function hoyISO() {
 }
 
 async function obtenerEstudiante(ci) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("usuario")
     .select("ci, carrera_usuario, estado, rol_id_rol")
     .eq("ci", String(ci))
@@ -32,7 +33,7 @@ async function obtenerEstudiante(ci) {
 async function requisitosPorMaterias(idsMaterias) {
   if (!idsMaterias || idsMaterias.length === 0) return {};
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia_requisito")
     .select(
       `
@@ -82,7 +83,7 @@ function mapMateriaLikeUI(m, inscritos, requisitos = []) {
 async function inscritosPorMaterias(idsMaterias) {
   if (!idsMaterias || idsMaterias.length === 0) return {};
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select("materia_id_materia")
     .in("materia_id_materia", idsMaterias)
@@ -99,7 +100,7 @@ async function inscritosPorMaterias(idsMaterias) {
 }
 
 async function materiaExiste(id_materia) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .select(
       `
@@ -130,7 +131,7 @@ async function materiaExiste(id_materia) {
 }
 
 async function cupoDisponible(materia) {
-  const { count, error } = await supabase
+  const { count, error } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select("materia_id_materia", { count: "exact", head: true })
     .eq("materia_id_materia", String(materia.id_materia))
@@ -144,7 +145,7 @@ async function cupoDisponible(materia) {
 }
 
 async function obtenerRequisitos(id_materia) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia_requisito")
     .select(
       `
@@ -159,7 +160,7 @@ async function obtenerRequisitos(id_materia) {
 }
 
 async function estudianteCumpleRequisito(ci_estudiante, id_requisito) {
-  const { data: ins, error: insErr } = await supabase
+  const { data: ins, error: insErr } = await obtenerClientePrivado()
     .from("inscripcion")
     .select("id_inscripcion")
     .eq("usuario_ci", String(ci_estudiante));
@@ -168,7 +169,7 @@ async function estudianteCumpleRequisito(ci_estudiante, id_requisito) {
   const ids = (ins || []).map((x) => x.id_inscripcion);
   if (ids.length === 0) return false;
 
-  const { data: det, error: detErr } = await supabase
+  const { data: det, error: detErr } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select("materia_id_materia, estado, estado_academico")
     .in("inscripcion_id_inscripcion", ids)
@@ -182,7 +183,7 @@ async function estudianteCumpleRequisito(ci_estudiante, id_requisito) {
 }
 
 async function yaInscritoEnMateria(ci_estudiante, id_materia) {
-  const { data: ins, error: insErr } = await supabase
+  const { data: ins, error: insErr } = await obtenerClientePrivado()
     .from("inscripcion")
     .select("id_inscripcion")
     .eq("usuario_ci", String(ci_estudiante));
@@ -191,7 +192,7 @@ async function yaInscritoEnMateria(ci_estudiante, id_materia) {
   const ids = (ins || []).map((x) => x.id_inscripcion);
   if (ids.length === 0) return false;
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select("materia_id_materia, estado")
     .in("inscripcion_id_inscripcion", ids)
@@ -204,7 +205,7 @@ async function yaInscritoEnMateria(ci_estudiante, id_materia) {
 }
 
 async function retiroEnMismoCiclo(ci_estudiante, materia) {
-  const { data: ins, error: insErr } = await supabase
+  const { data: ins, error: insErr } = await obtenerClientePrivado()
     .from("inscripcion")
     .select("id_inscripcion")
     .eq("usuario_ci", String(ci_estudiante));
@@ -214,7 +215,7 @@ async function retiroEnMismoCiclo(ci_estudiante, materia) {
   const ids = (ins || []).map((x) => x.id_inscripcion);
   if (ids.length === 0) return false;
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       `
@@ -251,7 +252,7 @@ async function listarMateriasDisponibles(ci_estudiante, opts = {}) {
     throw makeError(400, "Debes seleccionar tu carrera para continuar.");
   }
 
-  let q = supabase
+  let q = obtenerClientePrivado()
     .from("materia")
     .select(
       `
@@ -308,7 +309,7 @@ async function listarMateriasDisponibles(ci_estudiante, opts = {}) {
 }
 
 async function listarExtracurriculares(opts = {}) {
-  let q = supabase
+  let q = obtenerClientePrivado()
     .from("materia")
     .select(
       `
@@ -484,7 +485,7 @@ async function crearInscripcion(ci_estudiante, payload) {
     });
   }
 
-  const { data: ins, error: insErr } = await supabase
+  const { data: ins, error: insErr } = await obtenerClientePrivado()
     .from("inscripcion")
     .insert([
       {
@@ -573,7 +574,7 @@ async function crearInscripcion(ci_estudiante, payload) {
       estado_academico = "EN_CURSO";
     }
 
-    const { data: det, error: detErr } = await supabase
+    const { data: det, error: detErr } = await obtenerClientePrivado()
       .from("inscripciones_materia")
       .insert([
         {
@@ -619,7 +620,7 @@ async function crearInscripcion(ci_estudiante, payload) {
 }
 
 async function misInscripciones(ci_estudiante) {
-  const { data: ins, error: insErr } = await supabase
+  const { data: ins, error: insErr } = await obtenerClientePrivado()
     .from("inscripcion")
     .select("id_inscripcion, fecha_inscripcion")
     .eq("usuario_ci", String(ci_estudiante))
@@ -629,7 +630,7 @@ async function misInscripciones(ci_estudiante) {
   const ids = (ins || []).map((x) => x.id_inscripcion);
   if (ids.length === 0) return [];
 
-  const { data: det, error: detErr } = await supabase
+  const { data: det, error: detErr } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       `
@@ -697,7 +698,7 @@ async function misInscripciones(ci_estudiante) {
 }
 
 async function listarInscripcionesActivas(ci_estudiante) {
-  const { data: ins, error: insErr } = await supabase
+  const { data: ins, error: insErr } = await obtenerClientePrivado()
     .from("inscripcion")
     .select("id_inscripcion, fecha_inscripcion")
     .eq("usuario_ci", String(ci_estudiante))
@@ -707,7 +708,7 @@ async function listarInscripcionesActivas(ci_estudiante) {
   const ids = (ins || []).map((x) => x.id_inscripcion);
   if (ids.length === 0) return [];
 
-  const { data: det, error: detErr } = await supabase
+  const { data: det, error: detErr } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       `
@@ -776,7 +777,7 @@ async function listarInscripcionesActivas(ci_estudiante) {
 }
 
 async function retirarMateria(ci_estudiante, inscripcion_id, materia_id) {
-  const { data: inscripcion, error: insErr } = await supabase
+  const { data: inscripcion, error: insErr } = await obtenerClientePrivado()
     .from("inscripcion")
     .select("id_inscripcion, usuario_ci")
     .eq("id_inscripcion", String(inscripcion_id))
@@ -788,7 +789,7 @@ async function retirarMateria(ci_estudiante, inscripcion_id, materia_id) {
     throw makeError(404, "Inscripción no encontrada o no te pertenece");
   }
 
-  const { data: detalle, error: detErr } = await supabase
+  const { data: detalle, error: detErr } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       "inscripcion_id_inscripcion, materia_id_materia, estado, estado_academico, fecha_inicio, fecha_fin",
@@ -816,7 +817,7 @@ async function retirarMateria(ci_estudiante, inscripcion_id, materia_id) {
     throw makeError(400, "Esta materia ya fue retirada");
   }
 
-  const { data: updated, error: updErr } = await supabase
+  const { data: updated, error: updErr } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .update({
       estado: "RETIRADO",
@@ -839,7 +840,7 @@ async function retirarMateria(ci_estudiante, inscripcion_id, materia_id) {
 }
 
 async function calcularPromedioNotas(usuario_ci, materia_id) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("notas")
     .select("calificacion")
     .eq("usuario_ci", String(usuario_ci))
@@ -857,7 +858,7 @@ async function calcularPromedioNotas(usuario_ci, materia_id) {
 }
 
 async function calcularPorcentajeAsistencia(usuario_ci, materia_id) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("asistencia")
     .select("estado")
     .eq("usuario_ci", String(usuario_ci))
@@ -885,7 +886,7 @@ async function actualizarEstadosAcademicos() {
 
   try {
     const { data: materiasRetiradasAntiguas, error: errRetiradas } =
-      await supabase
+      await obtenerClientePrivado()
         .from("inscripciones_materia")
         .select("inscripcion_id_inscripcion, materia_id_materia")
         .eq("estado", "RETIRADO")
@@ -894,7 +895,7 @@ async function actualizarEstadosAcademicos() {
     if (errRetiradas) throw errRetiradas;
 
     for (const mat of materiasRetiradasAntiguas || []) {
-      const { error: updErr } = await supabase
+      const { error: updErr } = await obtenerClientePrivado()
         .from("inscripciones_materia")
         .update({ estado_academico: "RETIRADO" })
         .eq("inscripcion_id_inscripcion", mat.inscripcion_id_inscripcion)
@@ -912,7 +913,7 @@ async function actualizarEstadosAcademicos() {
       }
     }
 
-    const { data: materiasIniciar, error: errIniciar } = await supabase
+    const { data: materiasIniciar, error: errIniciar } = await obtenerClientePrivado()
       .from("inscripciones_materia")
       .select(
         `
@@ -931,7 +932,7 @@ async function actualizarEstadosAcademicos() {
     if (errIniciar) throw errIniciar;
 
     for (const mat of materiasIniciar || []) {
-      const { error: updErr } = await supabase
+      const { error: updErr } = await obtenerClientePrivado()
         .from("inscripciones_materia")
         .update({ estado_academico: "EN_CURSO" })
         .eq("inscripcion_id_inscripcion", mat.inscripcion_id_inscripcion)
@@ -949,7 +950,7 @@ async function actualizarEstadosAcademicos() {
       }
     }
 
-    const { data: materiasTerminar, error: errTerminar } = await supabase
+    const { data: materiasTerminar, error: errTerminar } = await obtenerClientePrivado()
       .from("inscripciones_materia")
       .select(
         `
@@ -1006,7 +1007,7 @@ async function actualizarEstadosAcademicos() {
           }
         }
 
-        const { error: updErr } = await supabase
+        const { error: updErr } = await obtenerClientePrivado()
           .from("inscripciones_materia")
           .update({ estado_academico: nuevoEstado })
           .eq("inscripcion_id_inscripcion", mat.inscripcion_id_inscripcion)
@@ -1041,7 +1042,7 @@ async function actualizarEstadosAcademicos() {
 }
 
 async function listarMateriasEnCurso(ci_estudiante) {
-  const { data: ins, error: insErr } = await supabase
+  const { data: ins, error: insErr } = await obtenerClientePrivado()
     .from("inscripcion")
     .select("id_inscripcion, fecha_inscripcion")
     .eq("usuario_ci", String(ci_estudiante))
@@ -1051,7 +1052,7 @@ async function listarMateriasEnCurso(ci_estudiante) {
   const ids = (ins || []).map((x) => x.id_inscripcion);
   if (ids.length === 0) return [];
 
-  const { data: det, error: detErr } = await supabase
+  const { data: det, error: detErr } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       `
@@ -1120,7 +1121,7 @@ async function listarMateriasEnCurso(ci_estudiante) {
 }
 
 async function listarMateriasCulminadas(ci_estudiante) {
-  const { data: ins, error: insErr } = await supabase
+  const { data: ins, error: insErr } = await obtenerClientePrivado()
     .from("inscripcion")
     .select("id_inscripcion, fecha_inscripcion")
     .eq("usuario_ci", String(ci_estudiante))
@@ -1130,7 +1131,7 @@ async function listarMateriasCulminadas(ci_estudiante) {
   const ids = (ins || []).map((x) => x.id_inscripcion);
   if (ids.length === 0) return [];
 
-  const { data: det, error: detErr } = await supabase
+  const { data: det, error: detErr } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       `
@@ -1199,7 +1200,7 @@ async function listarMateriasCulminadas(ci_estudiante) {
 }
 
 async function listarMateriasRetiradas(ci_estudiante) {
-  const { data: ins, error: insErr } = await supabase
+  const { data: ins, error: insErr } = await obtenerClientePrivado()
     .from("inscripcion")
     .select("id_inscripcion, fecha_inscripcion")
     .eq("usuario_ci", String(ci_estudiante))
@@ -1209,7 +1210,7 @@ async function listarMateriasRetiradas(ci_estudiante) {
   const ids = (ins || []).map((x) => x.id_inscripcion);
   if (ids.length === 0) return [];
 
-  const { data: det, error: detErr } = await supabase
+  const { data: det, error: detErr } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       `
@@ -1278,7 +1279,7 @@ async function listarMateriasRetiradas(ci_estudiante) {
 }
 
 async function listarEstadoAcademico(ci_estudiante) {
-  const { data: ins, error: insErr } = await supabase
+  const { data: ins, error: insErr } = await obtenerClientePrivado()
     .from("inscripcion")
     .select("id_inscripcion, fecha_inscripcion")
     .eq("usuario_ci", String(ci_estudiante))
@@ -1288,7 +1289,7 @@ async function listarEstadoAcademico(ci_estudiante) {
   const ids = (ins || []).map((x) => x.id_inscripcion);
   if (ids.length === 0) return [];
 
-  const { data: det, error: detErr } = await supabase
+  const { data: det, error: detErr } = await obtenerClientePrivado()
     .from("inscripciones_materia")
     .select(
       `

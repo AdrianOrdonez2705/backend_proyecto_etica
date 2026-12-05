@@ -18,7 +18,7 @@ describe('verificación de sesión con consulta OSI indisponible', () => {
       require.cache[osiPath] = { id: osiPath, filename: osiPath, loaded: true,
         exports: { puedeConsultarLogs: async () => { throw new Error('dependencia no disponible'); } } };
       require.cache[jwtPath] = { id: jwtPath, filename: jwtPath, loaded: true,
-        exports: { verificarToken: () => ({ ci: 'fixture', alcance: 'sesion' }) } };
+        exports: { extraerBearer: () => 'fixture', verificarTokenSesion: () => ({ ci: 'fixture', alcance: 'sesion' }) } };
       const controller = require(controllerPath);
       const response = { status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } };
       controller.verificarToken({ headers: { authorization: 'Bearer fixture' } }, response).then(() => {

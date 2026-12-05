@@ -1,7 +1,7 @@
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 
 async function esMateriaDeDocente(materiaId, docenteCi) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .select("usuario_ci")
     .eq("id_materia", Number(materiaId))

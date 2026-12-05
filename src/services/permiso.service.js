@@ -1,7 +1,7 @@
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 
 async function listar() {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("permiso")
     .select("codigo, nombre, descripcion, modulo")
     .order("modulo", { ascending: true })
@@ -12,7 +12,7 @@ async function listar() {
 }
 
 async function permisosDeRol(rolId) {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("rol_permiso")
     .select("permiso_codigo")
     .eq("rol_id_rol", rolId);
@@ -22,7 +22,7 @@ async function permisosDeRol(rolId) {
 }
 
 async function permisosDeUsuario(ci) {
-  const { data: usuario, error: errorUsuario } = await supabase
+  const { data: usuario, error: errorUsuario } = await obtenerClientePrivado()
     .from("usuario")
     .select("rol_id_rol")
     .eq("ci", String(ci))
@@ -35,7 +35,7 @@ async function permisosDeUsuario(ci) {
 
 async function existenCodigos(codigos) {
   const lista = [...new Set(codigos)];
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("permiso")
     .select("codigo")
     .in("codigo", lista);

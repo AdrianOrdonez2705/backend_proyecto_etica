@@ -1,5 +1,24 @@
 const Carrera = require("../models/Carrera");
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
+
+const COLUMNAS_CARRERA = "codigo, nombre, descripcion, duracion, usuario_ci";
+
+// Cero confianza: el responsable debe existir y estar activo antes de escribir.
+async function verificarResponsable(usuarioCi) {
+  const { data, error } = await obtenerClientePrivado()
+    .from("usuario")
+    .select("ci, estado")
+    .eq("ci", String(usuarioCi ?? ""))
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data || data.estado === false) {
+    throw {
+      status: 400,
+      message: "El usuario responsable no existe o está inactivo",
+    };
+  }
+}
 
 const crearCarrera = async (data) => {
   const carrera = new Carrera(data);
@@ -13,7 +32,7 @@ const crearCarrera = async (data) => {
     };
   }
 
-  const { data: existente } = await supabase
+  const { data: existente } = await obtenerClientePrivado()
     .from("carrera")
     .select("codigo, nombre")
     .or(`codigo.eq.${carrera.codigo},nombre.eq.${carrera.nombre}`);
@@ -25,10 +44,12 @@ const crearCarrera = async (data) => {
     };
   }
 
-  const { data: creada, error } = await supabase
+  await verificarResponsable(carrera.toDatabase().usuario_ci);
+
+  const { data: creada, error } = await obtenerClientePrivado()
     .from("carrera")
     .insert(carrera.toDatabase())
-    .select()
+    .select(COLUMNAS_CARRERA)
     .single();
 
   if (error) throw error;
@@ -37,7 +58,7 @@ const crearCarrera = async (data) => {
 };
 
 const obtenerCarreras = async () => {
-  const { data, error } = await supabase.from("carrera").select("*");
+  const { data, error } = await obtenerClientePrivado().from("carrera").select(COLUMNAS_CARRERA);
 
   if (error) throw error;
   return data;
@@ -55,9 +76,9 @@ const actualizarCarrera = async (codigo, data) => {
     };
   }
 
-  const { data: existente } = await supabase
+  const { data: existente } = await obtenerClientePrivado()
     .from("carrera")
-    .select("*")
+    .select(COLUMNAS_CARRERA)
     .eq("codigo", codigo)
     .single();
 
@@ -68,11 +89,13 @@ const actualizarCarrera = async (codigo, data) => {
     };
   }
 
-  const { data: actualizada, error } = await supabase
+  await verificarResponsable(carrera.toDatabase().usuario_ci);
+
+  const { data: actualizada, error } = await obtenerClientePrivado()
     .from("carrera")
     .update(carrera.toDatabase())
     .eq("codigo", codigo)
-    .select()
+    .select(COLUMNAS_CARRERA)
     .single();
 
   if (error) throw error;
@@ -81,7 +104,7 @@ const actualizarCarrera = async (codigo, data) => {
 };
 
 const obtenerCarreraPorCodigo = async (codigo) => {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("carrera")
     .select(
       `
@@ -124,7 +147,7 @@ const obtenerCarreraPorCodigo = async (codigo) => {
 };
 
 const obtenerCarreraSinMaterias = async (codigo) => {
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("carrera")
     .select("codigo, nombre, descripcion, duracion")
     .eq("codigo", codigo)
@@ -145,7 +168,7 @@ const obtenerCarreraSinMaterias = async (codigo) => {
 };
 
 const obtenerMateriasPorCarrera = async (codigo) => {
-  const { data: carrera, error: errorCarrera } = await supabase
+  const { data: carrera, error: errorCarrera } = await obtenerClientePrivado()
     .from("carrera")
     .select("codigo")
     .eq("codigo", codigo)
@@ -162,7 +185,7 @@ const obtenerMateriasPorCarrera = async (codigo) => {
     throw errorCarrera;
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await obtenerClientePrivado()
     .from("materia")
     .select(
       `

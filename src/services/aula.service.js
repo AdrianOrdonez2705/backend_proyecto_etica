@@ -1,9 +1,9 @@
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 const Aula = require("../models/Aula");
 
 class AulaService {
   async listarAulas() {
-    const { data, error } = await supabase
+    const { data, error } = await obtenerClientePrivado()
       .from("aula")
       .select("id_aula, nombre")
       .order("nombre", { ascending: true });
@@ -13,7 +13,7 @@ class AulaService {
   }
 
   async obtenerAulaPorId(id) {
-    const { data, error } = await supabase
+    const { data, error } = await obtenerClientePrivado()
       .from("aula")
       .select("id_aula, nombre")
       .eq("id_aula", Number(id))
@@ -31,7 +31,7 @@ class AulaService {
   async registrarAulaNueva(data) {
     const nuevaAula = new Aula(data);
 
-    const { data: aulaExistente, error: errorBusqueda } = await supabase
+    const { data: aulaExistente, error: errorBusqueda } = await obtenerClientePrivado()
       .from("aula")
       .select("id_aula")
       .eq("nombre", nuevaAula.nombre)
@@ -51,7 +51,7 @@ class AulaService {
       throw e;
     }
 
-    const { data: dataInsertada, error: errorInsert } = await supabase
+    const { data: dataInsertada, error: errorInsert } = await obtenerClientePrivado()
       .from("aula")
       .insert([nuevaAula.toDatabase()])
       .select()

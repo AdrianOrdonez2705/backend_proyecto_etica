@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const supabase = require("../config/supabase");
+const { obtenerClientePrivado } = require("../config/supabasePrivado");
 const EncryptUtils = require("../utils/encrypt");
 const PasswordUtils = require("../utils/password");
 const intentosLogin = require("./loginAttempt.service");
@@ -32,14 +32,16 @@ function construirEnlace(token) {
     process.env.VERCEL_API_URL ||
     "http://localhost:5173"
   ).replace(/\/+$/, "");
-  return `${base}/restablecer-contrasenia?token=${encodeURIComponent(token)}`;
+  // Fragmento (#) en lugar de query (?): el token no se envía al servidor que
+  // sirve el frontend, ni queda en sus logs/CDN ni en la cabecera Referer.
+  return `${base}/restablecer-contrasenia#token=${encodeURIComponent(token)}`;
 }
 
 async function buscarUsuario(identificador) {
   const valor = String(identificador || "").trim();
   if (!valor) return null;
 
-  const porLogin = await supabase
+  const porLogin = await obtenerClientePrivado()
     .from("usuario")
     .select(SELECT_USUARIO_RECUPERACION)
     .eq("login_id", valor)
@@ -48,7 +50,7 @@ async function buscarUsuario(identificador) {
   if (porLogin.error) throw porLogin.error;
   if (porLogin.data) return porLogin.data;
 
-  const porCorreo = await supabase
+  const porCorreo = await obtenerClientePrivado()
     .from("usuario")
     .select(SELECT_USUARIO_RECUPERACION)
     .eq("correo", valor)
@@ -75,7 +77,7 @@ async function solicitar(identificador, ip) {
 
   const horaAtras = new Date(Date.now() - 60 * 60000).toISOString();
 
-  const { count: delUsuario, error: errUsuario } = await supabase
+  const { count: delUsuario, error: errUsuario } = await obtenerClientePrivado()
     .from("recuperacion_contrasenia")
     .select("id", { count: "exact", head: true })
     .eq("usuario_ci", String(usuario.ci))
@@ -85,7 +87,7 @@ async function solicitar(identificador, ip) {
     return { exito: true, mensaje: MENSAJE_GENERICO };
   }
 
-  const { data: ultima, error: errUltima } = await supabase
+  const { data: ultima, error: errUltima } = await obtenerClientePrivado()
     .from("recuperacion_contrasenia")
     .select("creado_en")
     .eq("usuario_ci", String(usuario.ci))
@@ -100,7 +102,7 @@ async function solicitar(identificador, ip) {
     return { exito: true, mensaje: MENSAJE_GENERICO };
   }
 
-  const { count: deLaIp, error: errIp } = await supabase
+  const { count: deLaIp, error: errIp } = await obtenerClientePrivado()
     .from("recuperacion_contrasenia")
     .select("id", { count: "exact", head: true })
     .eq("ip_solicitud", ip)
@@ -110,7 +112,7 @@ async function solicitar(identificador, ip) {
     return { exito: true, mensaje: MENSAJE_GENERICO };
   }
 
-  await supabase
+  await obtenerClientePrivado()
     .from("recuperacion_contrasenia")
     .update({ usado: true })
     .eq("usuario_ci", String(usuario.ci))
@@ -118,7 +120,7 @@ async function solicitar(identificador, ip) {
 
   const token = generarToken();
 
-  const { error: errorInsert } = await supabase
+  const { error: errorInsert } = await obtenerClientePrivado()
     .from("recuperacion_contrasenia")
     .insert([
       {
@@ -162,7 +164,7 @@ async function solicitar(identificador, ip) {
 async function validarToken(token) {
   if (!token) return { valido: false };
 
-  const { data: fila, error } = await supabase
+  const { data: fila, error } = await obtenerClientePrivado()
     .from("recuperacion_contrasenia")
     .select("id, usuario_ci, expira_en, usado")
     .eq("token_hash", hashToken(token))
@@ -174,7 +176,7 @@ async function validarToken(token) {
     return { valido: false };
   }
 
-  const { data: usuario, error: errorUsuario } = await supabase
+  const { data: usuario, error: errorUsuario } = await obtenerClientePrivado()
     .from("usuario")
     .select(SELECT_USUARIO_RECUPERACION)
     .eq("ci", String(fila.usuario_ci))
@@ -228,7 +230,7 @@ async function restablecer(token, nueva, ip) {
     };
   }
 
-  const { data: marcado, error: errorMarcado } = await supabase
+  const { data: marcado, error: errorMarcado } = await obtenerClientePrivado()
     .from("recuperacion_contrasenia")
     .update({ usado: true })
     .eq("id", fila.id)
@@ -267,7 +269,14 @@ async function restablecer(token, nueva, ip) {
   }
 
   try {
-    const { error: errorTokens } = await supabase
+    // Revoca cualquier sesión abierta con la contraseña anterior.
+    await require("./sesion.service").invalidarSesiones(usuario.ci);
+  } catch (errorSesiones) {
+    console.error("No se pudieron revocar las sesiones:", errorSesiones.message);
+  }
+
+  try {
+    const { error: errorTokens } = await obtenerClientePrivado()
       .from("recuperacion_contrasenia")
       .update({ usado: true })
       .eq("usuario_ci", String(usuario.ci))
@@ -280,7 +289,7 @@ async function restablecer(token, nueva, ip) {
   }
 
   try {
-    const { error: errorMfa } = await supabase
+    const { error: errorMfa } = await obtenerClientePrivado()
       .from("codigo_verificacion")
       .update({ usado: true })
       .eq("usuario_ci", String(usuario.ci))
@@ -293,7 +302,7 @@ async function restablecer(token, nueva, ip) {
   }
 
   try {
-    const { error: errorBloqueos } = await supabase
+    const { error: errorBloqueos } = await obtenerClientePrivado()
       .from("bloqueo_login")
       .delete()
       .eq("login_id", intentosLogin.normalizarLoginId(usuario.login_id));
@@ -305,7 +314,7 @@ async function restablecer(token, nueva, ip) {
   }
 
   try {
-    const { error: errorAuditoria } = await supabase
+    const { error: errorAuditoria } = await obtenerClientePrivado()
       .from("intento_login")
       .insert([
         {
