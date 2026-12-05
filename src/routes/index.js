@@ -45,7 +45,8 @@ router.post(
   authPublicLimiter,
   recuperacionController.solicitar,
 );
-router.get(
+// POST: el token va en el cuerpo, no en la query string (CWE-598).
+router.post(
   "/auth/recuperar-contrasenia/verificar",
   authPublicLimiter,
   recuperacionController.verificarToken,

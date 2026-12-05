@@ -135,6 +135,7 @@ const schemas = {
     login_id: str(),
     correo: str({ format: "email" }),
   }),
+  VerificarTokenRecuperacion: obj({ token: str() }, ["token"]),
   RestablecerContrasenia: obj({ token: str(), nueva: str({ format: "password" }) }, ["token", "nueva"]),
   DatosPersona: obj(
     {
@@ -324,7 +325,7 @@ const paths = {
     post: op({ tag: T.auth, resumen: "Solicitar recuperación de contraseña", publico: true, body: ref("SolicitarRecuperacion"), extra: [429] }),
   },
   "/auth/recuperar-contrasenia/verificar": {
-    get: op({ tag: T.auth, resumen: "Verificar token de recuperación", publico: true, query: [{ ...q("token", str()), required: true }], extra: [429] }),
+    post: op({ tag: T.auth, resumen: "Verificar token de recuperación", descripcion: "El token se envía en el cuerpo, nunca en la URL.", publico: true, body: ref("VerificarTokenRecuperacion"), extra: [429] }),
   },
   "/auth/restablecer-contrasenia": {
     post: op({ tag: T.auth, resumen: "Restablecer contraseña con token", publico: true, body: ref("RestablecerContrasenia"), extra: [429] }),

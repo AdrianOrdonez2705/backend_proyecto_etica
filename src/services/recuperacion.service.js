@@ -32,7 +32,9 @@ function construirEnlace(token) {
     process.env.VERCEL_API_URL ||
     "http://localhost:5173"
   ).replace(/\/+$/, "");
-  return `${base}/restablecer-contrasenia?token=${encodeURIComponent(token)}`;
+  // Fragmento (#) en lugar de query (?): el token no se envía al servidor que
+  // sirve el frontend, ni queda en sus logs/CDN ni en la cabecera Referer.
+  return `${base}/restablecer-contrasenia#token=${encodeURIComponent(token)}`;
 }
 
 async function buscarUsuario(identificador) {

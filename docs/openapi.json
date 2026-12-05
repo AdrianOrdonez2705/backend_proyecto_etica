@@ -293,7 +293,7 @@
       }
     },
     "/auth/recuperar-contrasenia/verificar": {
-      "get": {
+      "post": {
         "tags": [
           "Autenticación"
         ],
@@ -319,16 +319,17 @@
             "$ref": "#/components/responses/ErrorInterno"
           }
         },
-        "parameters": [
-          {
-            "name": "token",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
+        "description": "El token se envía en el cuerpo, nunca en la URL.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerificarTokenRecuperacion"
+              }
             }
           }
-        ],
+        },
         "security": []
       }
     },
@@ -4772,6 +4773,17 @@
             "format": "email"
           }
         }
+      },
+      "VerificarTokenRecuperacion": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ]
       },
       "RestablecerContrasenia": {
         "type": "object",
