@@ -16,17 +16,22 @@ const DEFINICIONES = Object.freeze({
   CIERRE_SOLICITADO: ['SEGURIDAD', 'EXITO', 'INFO', []],
   CUENTA_BLOQUEADA: ['SEGURIDAD', 'DENEGADO', 'ADVERTENCIA', []],
   IP_BLOQUEADA: ['SEGURIDAD', 'DENEGADO', 'ADVERTENCIA', []],
-  ACCESO_DENEGADO: ['SEGURIDAD', 'DENEGADO', 'ADVERTENCIA', ['metodo', 'ruta', 'estado_http']],
+  ACCESO_DENEGADO: ['SEGURIDAD', 'DENEGADO', 'ADVERTENCIA', ['metodo', 'ruta', 'estado_http', 'duracion_ms']],
   CUENTA_DESBLOQUEADA: ['SEGURIDAD', 'EXITO', 'INFO', ['cantidad']],
   CONTRASENIA_CAMBIADA: ['SEGURIDAD', 'EXITO', 'INFO', []],
   PROCESO_ETAPA: ['APLICACION', 'EXITO', 'INFO', ['etapa', 'cantidad']],
   PROCESO_COMPLETADO: ['APLICACION', 'EXITO', 'INFO', ['etapa', 'cantidad']],
   PROCESO_PARCIAL: ['APLICACION', 'PARCIAL', 'ADVERTENCIA', ['etapa', 'cantidad']],
   PROCESO_RECHAZADO: ['APLICACION', 'FALLO', 'ADVERTENCIA', ['etapa', 'estado_http']],
-  ERROR_EJECUCION: ['APLICACION', 'FALLO', 'ERROR', ['metodo', 'ruta', 'estado_http']],
+  ERROR_EJECUCION: ['APLICACION', 'FALLO', 'ERROR', ['metodo', 'ruta', 'estado_http', 'duracion_ms']],
   DEPENDENCIA_NO_DISPONIBLE: ['APLICACION', 'FALLO', 'ERROR', ['codigo']],
   APLICACION_INICIADA: ['APLICACION', 'EXITO', 'INFO', []],
 });
+const camposNumericos = new Set(['cantidad', 'estado_http', 'duracion_ms']);
+function metadatoValido(clave, valor) {
+  if (camposNumericos.has(clave)) return Number.isSafeInteger(valor) && valor >= 0 && valor <= 1000000000;
+  return typeof valor === 'string' && valor.length <= 160 && /^[A-Za-z0-9_/:. -]+$/.test(valor);
+}
 function texto(valor, maximo) { return typeof valor === 'string' && valor.length <= maximo ? valor : null; }
 function hash(valor) {
   if (valor == null || valor === '') return null;
@@ -39,10 +44,7 @@ function construirEvento(tipo, datos = {}, ctx = actual()) {
   const metadatos = {};
   for (const clave of definicion[3]) {
     const valor = datos.metadatos?.[clave];
-    if (valor === undefined) continue;
-    if (['cantidad', 'estado_http'].includes(clave)) {
-      if (Number.isSafeInteger(valor) && valor >= 0 && valor <= 1000000000) metadatos[clave] = valor;
-    } else if (typeof valor === 'string' && valor.length <= 160 && /^[A-Za-z0-9_/:. -]+$/.test(valor)) metadatos[clave] = valor;
+    if (metadatoValido(clave, valor)) metadatos[clave] = valor;
   }
   return {
     id: randomUUID(), categoria: definicion[0], tipo_evento: tipo, resultado: definicion[1], severidad: definicion[2],
@@ -63,8 +65,7 @@ function eventoValido(evento) {
   for (const [campo, maximo] of [['actor_ci', 80], ['recurso_tipo', 40], ['recurso_id', 80]]) if (evento[campo] !== null && texto(evento[campo], maximo) === null) return false;
   for (const campo of ['identificador_hash', 'ip_hash']) if (evento[campo] !== null && !/^[0-9a-f]{64}$/.test(evento[campo])) return false;
   if (evento.ip_origen != null && normalizarIp(evento.ip_origen) !== evento.ip_origen) return false;
-  return Object.entries(evento.metadatos).every(([clave, valor]) => definicion[3].includes(clave) &&
-    (['cantidad', 'estado_http'].includes(clave) ? Number.isSafeInteger(valor) && valor >= 0 && valor <= 1000000000 : typeof valor === 'string' && valor.length <= 160 && /^[A-Za-z0-9_/:. -]+$/.test(valor)))
+  return Object.entries(evento.metadatos).every(([clave, valor]) => definicion[3].includes(clave) && metadatoValido(clave, valor))
     && Buffer.byteLength(JSON.stringify(evento.metadatos)) <= 8192;
 }
 
