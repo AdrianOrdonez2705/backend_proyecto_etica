@@ -146,6 +146,9 @@ async function marcarInscrito(idInscripcion) {
     if (error) throw error;
 
     actualizados.push(data);
+    require('./procesoAuditado.service').confirmarEtapa('ESTADO_INSCRIPCION_MODIFICADO', 'inscripcion', idInscripcion, 1, {
+      estado_anterior: 'PENDIENTE_PAGO', estado_nuevo: data.estado,
+    });
   }
 
   return actualizados;
@@ -367,6 +370,6 @@ async function obtenerFactura(ci, idFactura) {
 
 module.exports = {
   resumenPago,
-  pagarInscripcion: (ci, id, datos) => require('./procesoAuditado.service').ejecutarProceso('pago_simulado', ci, () => pagarInscripcion(ci, id, datos)),
+  pagarInscripcion: (ci, id, datos) => require('./procesoAuditado.service').ejecutarProceso('pago_simulado', ci, () => pagarInscripcion(ci, id, datos), 'inscripcion'),
   obtenerFactura,
 };

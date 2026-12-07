@@ -1,5 +1,6 @@
 const { Router } = require("express");
 const usuarioController = require("../controllers/usuario.controller");
+const { actual } = require("../utils/auditContext");
 
 const {
   verificarAutenticacion,
@@ -20,6 +21,7 @@ router.get(
   "/",
   verificarAutenticacion,
   verificarPermisoCodigo("usuarios.listar"),
+  (req, res, next) => { actual().consultaUsuarios = true; next(); },
   usuarioController.listarUsuarios,
 );
 

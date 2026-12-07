@@ -63,4 +63,4 @@ async function emitirCertificadosCurso(idMateria, estudiantes) {
   return resultados;
 }
 
-module.exports = { emitirCertificadosCurso: (id, estudiantes) => require('./procesoAuditado.service').ejecutarProceso('certificados', null, () => emitirCertificadosCurso(id, estudiantes)) };
+module.exports = { emitirCertificadosCurso: (id, estudiantes) => require('./procesoAuditado.service').ejecutarProceso('certificados', null, () => emitirCertificadosCurso(id, estudiantes), 'materia') };
