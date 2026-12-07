@@ -909,6 +909,7 @@ async function actualizarEstadosAcademicos() {
         });
       } else {
         resultados.retiradas_corregidas++;
+        require('./procesoAuditado.service').confirmarEtapa('RETIRO_CORREGIDO', 'inscripcion', mat.inscripcion_id_inscripcion, 1);
       }
     }
 
@@ -946,6 +947,7 @@ async function actualizarEstadosAcademicos() {
         });
       } else {
         resultados.activadas++;
+        require('./procesoAuditado.service').confirmarEtapa('MATERIA_ACTIVADA', 'inscripcion', mat.inscripcion_id_inscripcion, 1);
       }
     }
 
@@ -1021,6 +1023,7 @@ async function actualizarEstadosAcademicos() {
           });
         } else {
           resultados.finalizadas++;
+          require('./procesoAuditado.service').confirmarEtapa('MATERIA_FINALIZADA', 'inscripcion', mat.inscripcion_id_inscripcion, 1);
           if (nuevoEstado === "APROBADA") resultados.aprobadas++;
           else resultados.reprobadas++;
         }
@@ -1361,11 +1364,11 @@ module.exports = {
   obtenerDetalleMateria,
   listarExtracurriculares,
   obtenerDetalleExtracurricular,
-  crearInscripcion: (ci, datos) => require('./procesoAuditado.service').ejecutarProceso('inscripcion', ci, () => crearInscripcion(ci, datos)),
+  crearInscripcion: (ci, datos) => require('./procesoAuditado.service').ejecutarProceso('inscripcion', ci, () => crearInscripcion(ci, datos), 'inscripcion'),
   misInscripciones,
   listarInscripcionesActivas,
   retirarMateria,
-  actualizarEstadosAcademicos: () => require('./procesoAuditado.service').ejecutarProceso('actualizacion_academica', null, actualizarEstadosAcademicos),
+  actualizarEstadosAcademicos: () => require('./procesoAuditado.service').ejecutarProceso('actualizacion_academica', null, actualizarEstadosAcademicos, 'materia'),
   listarMateriasEnCurso,
   listarMateriasCulminadas,
   listarMateriasRetiradas,

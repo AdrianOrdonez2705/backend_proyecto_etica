@@ -67,6 +67,20 @@ async function cola(opciones) {
 }
 
 describe('privacidad y atribución', () => {
+  it('conserva solo la información técnica permitida de las operaciones', () => {
+    const momento = '2026-12-07T13:00:00.000Z';
+    const metadatos = { metodo: 'GET', ruta: '/api/usuarios', inicio_en: momento,
+      fin_en: momento, duracion_ms: 0, estado_http: 304, cliente: 'Navegador',
+      body: 'privado', correo: 'privado', token: 'privado', user_agent: 'privado' };
+    expect(construirEvento('USUARIOS_CONSULTADOS', { metadatos }).metadatos).toEqual({
+      metodo: 'GET', ruta: '/api/usuarios', inicio_en: momento, fin_en: momento,
+      duracion_ms: 0, estado_http: 304, cliente: 'Navegador',
+    });
+    expect(construirEvento('PROCESO_ETAPA', { metadatos: {
+      estado_anterior: 'PENDIENTE_PAGO', estado_nuevo: 'INSCRITO', snapshot: 'privado',
+    } }).metadatos).toEqual({ estado_anterior: 'PENDIENTE_PAGO', estado_nuevo: 'INSCRITO' });
+    expect(construirEvento('PROCESO_ETAPA', { metadatos: { estado_nuevo: 'libre' } }).metadatos).toEqual({});
+  });
   it('no arranca JWT con un secreto ausente o vacío', () => {
     const resultado = spawnSync(process.execPath, ['-e', 'require(process.argv[1])', require.resolve('../../utils/jwt')], { cwd: os.tmpdir(), env: { ...process.env, JWT_SECRET: '' }, encoding: 'utf8' });
     expect(resultado.status).not.toBe(0); expect(resultado.stderr).toContain('JWT_SECRET es obligatorio');

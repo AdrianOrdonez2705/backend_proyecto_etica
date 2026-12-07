@@ -6,6 +6,8 @@ const { obtenerClientePrivado } = require('../config/supabasePrivado');
 const { normalizarIp } = require('../utils/ip');
 
 // Cada productor entrega campos concretos. Nunca copiar req.body, errores o respuestas del proveedor.
+const CAMPOS_HTTP = ['metodo', 'ruta', 'estado_http', 'duracion_ms', 'inicio_en', 'fin_en', 'cliente'];
+const CAMPOS_PROCESO = ['etapa', 'cantidad', 'codigo', ...CAMPOS_HTTP];
 const DEFINICIONES = Object.freeze({
   CREDENCIALES_RECHAZADAS: ['SEGURIDAD', 'FALLO', 'ADVERTENCIA', ['codigo']],
   MFA_PENDIENTE: ['SEGURIDAD', 'PENDIENTE', 'INFO', []],
@@ -19,11 +21,12 @@ const DEFINICIONES = Object.freeze({
   ACCESO_DENEGADO: ['SEGURIDAD', 'DENEGADO', 'ADVERTENCIA', ['metodo', 'ruta', 'estado_http', 'duracion_ms']],
   CUENTA_DESBLOQUEADA: ['SEGURIDAD', 'EXITO', 'INFO', ['cantidad']],
   CONTRASENIA_CAMBIADA: ['SEGURIDAD', 'EXITO', 'INFO', []],
-  PROCESO_ETAPA: ['APLICACION', 'EXITO', 'INFO', ['etapa', 'cantidad']],
-  PROCESO_COMPLETADO: ['APLICACION', 'EXITO', 'INFO', ['etapa', 'cantidad']],
-  PROCESO_PARCIAL: ['APLICACION', 'PARCIAL', 'ADVERTENCIA', ['etapa', 'cantidad']],
-  PROCESO_RECHAZADO: ['APLICACION', 'FALLO', 'ADVERTENCIA', ['etapa', 'estado_http']],
-  ERROR_EJECUCION: ['APLICACION', 'FALLO', 'ERROR', ['metodo', 'ruta', 'estado_http', 'duracion_ms']],
+  PROCESO_ETAPA: ['APLICACION', 'EXITO', 'INFO', ['etapa', 'cantidad', 'estado_anterior', 'estado_nuevo']],
+  PROCESO_COMPLETADO: ['APLICACION', 'EXITO', 'INFO', CAMPOS_PROCESO],
+  PROCESO_PARCIAL: ['APLICACION', 'PARCIAL', 'ADVERTENCIA', CAMPOS_PROCESO],
+  PROCESO_RECHAZADO: ['APLICACION', 'FALLO', 'ADVERTENCIA', CAMPOS_PROCESO],
+  USUARIOS_CONSULTADOS: ['APLICACION', 'EXITO', 'INFO', CAMPOS_HTTP],
+  ERROR_EJECUCION: ['APLICACION', 'FALLO', 'ERROR', CAMPOS_HTTP],
   DEPENDENCIA_NO_DISPONIBLE: ['APLICACION', 'FALLO', 'ERROR', ['codigo']],
   APLICACION_INICIADA: ['APLICACION', 'EXITO', 'INFO', []],
   APROBACION_SOLICITADA: ['SEGURIDAD', 'PENDIENTE', 'INFO', ['codigo']],
@@ -33,6 +36,8 @@ const DEFINICIONES = Object.freeze({
 });
 const camposNumericos = new Set(['cantidad', 'estado_http', 'duracion_ms']);
 function metadatoValido(clave, valor) {
+  if (clave === 'estado_anterior') return valor === 'PENDIENTE_PAGO';
+  if (clave === 'estado_nuevo') return valor === 'INSCRITO';
   if (camposNumericos.has(clave)) return Number.isSafeInteger(valor) && valor >= 0 && valor <= 1000000000;
   return typeof valor === 'string' && valor.length <= 160 && /^[A-Za-z0-9_/:. -]+$/.test(valor);
 }

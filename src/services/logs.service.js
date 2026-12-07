@@ -1,6 +1,7 @@
 const { createHmac, timingSafeEqual } = require('node:crypto');
 const { obtenerClientePrivado } = require('../config/supabasePrivado');
 const { UUID } = require('../utils/auditContext');
+const Usuario = require('../models/Usuario');
 const COLUMNAS_LISTA = 'id,creado_en,categoria,tipo_evento,resultado,severidad,origen,actor_ci,recurso_tipo,recurso_id,correlacion_id,ip_origen';
 const COLUMNAS_DETALLE = COLUMNAS_LISTA + ',identificador_hash,ip_hash,metadatos';
 const OPCIONES = {
@@ -55,7 +56,7 @@ function leerCursor(valor, filtros) {
 }
 async function listar(query) {
   const filtros = validarFiltros(query);
-  let consulta = obtenerClientePrivado().from('registro_evento').select(COLUMNAS_LISTA);
+  let consulta = obtenerClientePrivado().from('registro_evento').select(COLUMNAS_LISTA + ',etapa:metadatos->>etapa');
   for (const campo of ['categoria', 'tipo_evento', 'resultado', 'severidad']) if (filtros[campo]) consulta = consulta.eq(campo, filtros[campo]);
   if (filtros.desde) consulta = consulta.gte('creado_en', filtros.desde);
   if (filtros.hasta) consulta = consulta.lt('creado_en', filtros.hasta);
@@ -67,7 +68,24 @@ async function listar(query) {
   if (error) throw new Error('Consulta no disponible');
   const registros = (data || []).slice(0, filtros.limite);
   const hayMas = (data || []).length > filtros.limite;
+  await enriquecerActores(registros);
   return { registros, siguiente_cursor: hayMas ? crearCursor(registros.at(-1), filtros) : null, hay_mas: hayMas };
+}
+async function enriquecerActores(registros) {
+  const aplicacion = registros.filter(fila => fila.categoria === 'APLICACION' && fila.actor_ci);
+  if (!aplicacion.length) return;
+  try {
+    const columnas = 'ci,nombre,apellido_paterno,apellido_materno';
+    const ids = [...new Set(aplicacion.map(fila => fila.actor_ci))];
+    const { data, error } = await obtenerClientePrivado().from('usuario').select(columnas).in('ci', ids);
+    if (error) return;
+    const usuarios = new Map((data || []).map(usuario => [usuario.ci, usuario]));
+    for (const fila of aplicacion) {
+      const usuario = usuarios.get(fila.actor_ci);
+      if (!usuario) continue;
+      fila.actor_nombre = Usuario.nombreCompleto(usuario);
+    }
+  } catch { /* Si el perfil no se puede consultar, queda el identificador registrado. */ }
 }
 async function detalle(id) {
   if (!UUID.test(id || '')) throw invalido();
@@ -82,6 +100,7 @@ async function detalle(id) {
       if (!errorRoles) nombresRoles = Object.fromEntries((roles || []).map(r => [String(r.id_rol), r.rol]));
     } catch { /* Un nombre no disponible no impide consultar el evento. */ }
   }
+  await enriquecerActores([data]);
   return { ...data, nombres_roles: nombresRoles };
 }
 module.exports = { listar, detalle, validarFiltros, fechaValida, crearCursor, leerCursor };
